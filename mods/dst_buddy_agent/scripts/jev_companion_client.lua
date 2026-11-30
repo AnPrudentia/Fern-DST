@@ -485,7 +485,7 @@ function M.new_team(env)
     function self:summon(raw)
         local name=raw~="" and Names.name(raw) or nil
         if raw~="" and not name then notice("名字须为 1–12 字、不能含空格或 @，且不能叫全体／all／自己。");return end
-        if #self.summon_queue>=4 then notice("召唤请求正在处理，请稍候。");return end
+        if #self.summon_queue>=6 then notice("召唤请求正在处理，请稍候。");return end
         self.summon_queue[#self.summon_queue+1]=name or ""
         self:next_summon()
         return true
@@ -501,9 +501,9 @@ function M.new_team(env)
             for _,row in ipairs(self.roster) do if row.id~="self" and (not name or row.name:lower()==name:lower()) then selected=row;break end end
             if not selected then
                 local occupied={};for _,row in ipairs(self.roster) do occupied[row.id]=true end
-                for i=1,Names.MAX do if not occupied["buddy"..i] then selected={id="buddy"..i,name=name or (i==1 and "一号" or "二号")};break end end
+                for i=1,Names.MAX do if not occupied["buddy"..i] then selected={id="buddy"..i,name=name or Names.DEFAULT_NAMES["buddy"..i] or ("伙伴"..i)};break end end
             end
-            if not selected then notice("当前最多支持两个伙伴，请使用已有名字召回伙伴。");finished();return end
+            if not selected then notice("当前最多支持四个伙伴，请使用已有名字召回伙伴。");finished();return end
             local existing=self.children[selected.id]
             if selected.bound and not selected.dead and existing and existing.token and existing.team_name==selected.name then
                 notice("伙伴 "..selected.name.." 已绑定。")

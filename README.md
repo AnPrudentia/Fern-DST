@@ -1,6 +1,6 @@
 # DST Hierarchical Agent
 
-[English](README.EN.md) · [系统架构](docs/ARCHITECTURE.md) · [技术说明](docs/TECHNICAL.md) · [创意工坊指南](docs/WORKSHOP.md)
+[English](README.EN.md) · [系统架构](docs/ARCHITECTURE.md) · [技术说明](docs/TECHNICAL.md) · [创意工坊指南](docs/WORKSHOP.md) · [爱发电赞助](https://afdian.com/a/wjc1207) · [Buy Me a Coffee](https://buymeacoffee.com/wjc1207)
 
 本仓库主线提供一套统一的《饥荒联机版》服务端智能体模组 **`DST Buddy Agent`**（[mods/dst_buddy_agent](mods/dst_buddy_agent)）与 `python/` 下的三层分层架构（**规划层** `mcp_agent` → **协调层** `mcp_server` + `executor` → **执行层** Lua 原子动作）。
 
@@ -107,3 +107,10 @@ python .\python\tools\headless_sandbox.py --serve --port 8766
 状态格式、动作规则、候选裁剪、探索导航与规划机制见[技术说明](docs/TECHNICAL.md)。生存与探索策略可以在 [DSTKnowledge.txt](data/DSTKnowledge.txt) 中编辑；配方材料、科技和可制作性以 `query_recipes` 实时查询为准，不在知识文件中维护重复配方表。
 
 灵感来自 [TerraBlind](https://github.com/Reisenbug/TerraBlind)。
+
+## 支持项目 / Sponsor
+
+本项目完全免费开源。如果 AI 队友给你带来了乐趣，或者对你的研究/开发有所帮助，欢迎请作者和 AI 队友吃顿肉丸、补贴一点大模型实机测试的 API Token 费：
+
+- 🇨🇳 国内赞助：**[爱发电 (Afdian)](https://afdian.com/a/wjc1207)**
+- 🌍 海外赞助：**[Buy Me a Coffee](https://buymeacoffee.com/wjc1207)**

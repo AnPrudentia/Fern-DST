@@ -69,7 +69,6 @@ function M.new(env)
     end
     local function evade(r,now)
         if not env.threats or not env.escape_point then return false end
-        if env.is_self and not r.active and not r.escape then return false end
         local hp_ratio=env.health_ratio and env.health_ratio(r.buddy) or 1
         if r.active and r.active.op=="attack" then
             local min_hp=tonumber((r.active.args or {}).min_health_ratio) or 0.35
@@ -261,6 +260,7 @@ function M.new(env)
         end
         local ok,reason=dispatch_action(r,q,now)
         if not ok then send(r,q,"failed",reason or "action_rejected");return end
+        if q.op=="attack" or q.op=="equip" then r.escape=nil end
         r.mode="stay";r.follow_progress=nil;r.follow_state=nil;q.started=now;r.active=q;send(r,q,"running","started")
     end
     function self:tick()
@@ -277,9 +277,13 @@ function M.new(env)
                 elseif env.dead(r.buddy) then
                     finish(r,"failed","buddy_dead");halt(r);r.mode="stay";r.follow_progress=nil;r.escape=nil
                     follow_state(r,"buddy_dead")
-                elseif evade(r,now) then
-                    -- Emergency movement owns locomotion until the threat drops.
-                elseif r.active then
+                else
+                    local seeking_light=env.darkness_reflex and env.darkness_reflex(r.buddy,now,r) or false
+                    if evade(r,now) then
+                        -- Emergency movement owns locomotion until the threat drops.
+                    elseif seeking_light then
+                        -- Darkness reflex is crafting a torch or moving toward a fire source.
+                    elseif r.active then
                     local q=r.active
                     if q.delayed_until then
                         if now>=q.delayed_until then
@@ -331,6 +335,7 @@ function M.new(env)
                                 (stalled and "repath" or motion.path_pending and "waiting_path" or "following"))
                         else follow_state(r,"invalid_destination") end
                     end
+                    end
                 end
             end
         end
@@ -369,7 +374,7 @@ function M.new_team(env)
     end
     local function roster(owner)
         local result={}
-        for _,slot_id in ipairs({"self","buddy1","buddy2"}) do
+        for _,slot_id in ipairs(Names.ALL_IDS) do
             local slot=owner.slots[slot_id]
             if slot then
                 local r=slot.engine.owners[owner.userid]
@@ -480,10 +485,12 @@ function M.new_team(env)
                 return env.search_found(a,products,claimed)
             end
         end
+        local FOLLOW_OFFSETS={buddy2={-2,0},buddy3={0,2},buddy4={0,-2}}
         if id~="self" and env.follow then wrapped.follow=function(a,target,recover)
-            -- Keep the second follower on a different approach while respecting land.
-            if target.userid==owner.userid and id=="buddy2" and env.distance(a,target)>3 then
-                local x,z=env.position(target);x=x-2
+            -- Spread multiple followers around the owner while respecting land.
+            local off=FOLLOW_OFFSETS[id]
+            if target.userid==owner.userid and off and env.distance(a,target)>3 then
+                local x,z=env.position(target);x=x+off[1];z=z+off[2]
                 if env.valid_point(a,x,z,math.huge) then
                     if recover then env.stop(a) end
                     return env.move(a,x,z)
@@ -520,7 +527,7 @@ function M.new_team(env)
         for key,entry in pairs(newents) do entities[key]=entry end
         for _,entry in ipairs(data.buddies) do
             if type(entry)=="table" and type(entry.userid)=="string" and entry.userid~=""
-                and (entry.id=="buddy1" or entry.id=="buddy2") and type(entry.actor)=="table"
+                and Names.is_buddy_id(entry.id) and type(entry.actor)=="table"
                 and entry.actor.prefab=="wilson" then
                 local name=Names.name(entry.name)
                 local owner=get_owner(entry.userid)
@@ -552,7 +559,7 @@ function M.new_team(env)
             env.reply(player,{id=q.id,seq=q.seq,op=q.op,status="completed",reason="roster",roster_version=owner.roster_version,roster=roster(owner)});return
         end
         local id=q.buddy_id or "buddy1"
-        if id~="self" and id~="buddy1" and id~="buddy2" then fail(player,q,owner,"invalid_buddy_id");return end
+        if not Names.is_valid_id(id) then fail(player,q,owner,"invalid_buddy_id");return end
         local slot=owner.slots[id]
         if q.op=="delete" then
             if id=="self" then fail(player,q,owner,"cannot_delete_self");return end
@@ -599,7 +606,7 @@ function M.new_team(env)
                 name="自己"
             else
                 local raw=(q.args or {}).name
-                if raw~=nil then name=Names.name(raw) else name=slot and slot.name or (id=="buddy1" and "一号" or "二号") end
+                if raw~=nil then name=Names.name(raw) else name=slot and slot.name or Names.DEFAULT_NAMES[id] or "一号" end
                 if not name then fail(player,q,owner,"invalid_buddy_name");return end
                 for other_id,other in pairs(owner.slots) do
                     if other_id~=id and other.name:lower()==name:lower() then fail(player,q,owner,"duplicate_buddy_name");return end

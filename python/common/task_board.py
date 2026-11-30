@@ -15,7 +15,7 @@ from common.exploration_metrics import survey_cells, observed_cells
 
 MAX_TASKS = 6
 MAX_FOCUS_TASKS = 2
-TEAM_DEP_RE = re.compile(r"^(self|buddy1|buddy2):([A-Za-z0-9_-]{1,40})$")
+TEAM_DEP_RE = re.compile(r"^(self|buddy1|buddy2|buddy3|buddy4):([A-Za-z0-9_-]{1,40})$")
 
 
 def focus_scope(board):
@@ -394,7 +394,8 @@ def format_board(board: dict, width: int = 100) -> str:
     def row(values):
         return "| " + " | ".join(fit(v, n) for v, n in zip(values, columns)) + " |"
 
-    lines = [f"TASK BOARD day={board.get('day')} quarter={board.get('quarter', '?')}/4 "
+    q_part = f" quarter={board['quarter']}/4" if board.get("quarter") is not None else ""
+    lines = [f"TASK BOARD day={board.get('day')}{q_part} "
              f"[{clean(board.get('status', 'active'))}] id={clean(board.get('board_id', '-'))}",
              "Goal: " + fit(board.get("goal", ""), width - 6).rstrip(), border,
              row(["ID", "Pri", "Status", "Progress", "Task"]), border]

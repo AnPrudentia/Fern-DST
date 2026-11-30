@@ -862,12 +862,18 @@ function M.new(G,E)
             return
         elseif q.op=="ignite_tree" then
             local target=q.ignite_target
+            local burn=target and target:IsValid() and target.components and target.components.burnable or nil
             local lit=target and target:IsValid() and (target:HasTag("burnt") or target:HasTag("fire")
-                or (target.components.burnable and target.components.burnable:IsBurning()))
-            if not lit and q.native_succeeded then
-                return "failed","tree_did_not_ignite"
+                or (burn and (burn:IsBurning() or (burn.IsSmoldering and burn:IsSmoldering()))))
+            local self_burning=a.components and a.components.burnable and a.components.burnable:IsBurning()
+            if not lit and not self_burning and q.native_succeeded then
+                q.ignite_grace_until=q.ignite_grace_until or (E.now()+0.6)
+                if E.now()>=q.ignite_grace_until then
+                    return "failed","tree_did_not_ignite"
+                end
+                return
             end
-            if lit then
+            if lit or self_burning then
                 if not q.retreat_started then
                     q.retreat_started=true
                     q.retreat_deadline=E.now()+4
@@ -901,7 +907,8 @@ function M.new(G,E)
                 end
                 if far or arrived or E.now()>=(q.retreat_deadline or 0) then
                     E.stop(a)
-                    return "completed","tree_ignited",{tree_guid=q.args.tree_guid}
+                    if lit then return "completed","tree_ignited",{tree_guid=q.args.tree_guid} end
+                    return "failed","tree_did_not_ignite"
                 end
                 if q.retreat_dest and (not a.sg or not a.sg.HasStateTag or not a.sg:HasStateTag("busy")) then
                     E.move(a,q.retreat_dest.x,q.retreat_dest.z)

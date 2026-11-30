@@ -8,15 +8,15 @@ function M.install(G,postconstruct,get_client)
         local refresh
         local panel=Hud.new(G,controls,{
             name="JEVCompanion",title="伙伴",expanded_title="收起伙伴",
-            position_key="jev_companion_hud_position",depth=320,width=456,height=344,
+            position_key="jev_companion_hud_position",depth=320,width=456,height=412,
         },function() refresh() end)
         local button,set_button,short=Hud.button,Hud.set_button,Hud.short
         local function label(parent,x,y,width,size)
             return Hud.label(G,parent,x,y,width,size)
         end
-        local title=label(panel,0,147,414,24)
-        local goal_text=label(panel,-55,74,284,19)
-        local target_text=label(panel,54,37,276,19)
+        local title=label(panel,0,181,414,24)
+        local goal_text=label(panel,-55,108,284,19)
+        local target_text=label(panel,54,71,276,19)
         local empty=label(panel,0,-24,414,19)
         empty:SetString("尚无托管角色或伙伴，可点击下方按钮开启。")
 
@@ -44,19 +44,19 @@ function M.install(G,postconstruct,get_client)
             end)
         end
 
-        local instruction=button(panel,"指令", -151,110,100,act(function(c) c:set_autonomy(false) end))
-        local autonomous=button(panel,"自主",-43,110,100,act(function(c)
+        local instruction=button(panel,"指令", -151,144,100,act(function(c) c:set_autonomy(false) end))
+        local autonomous=button(panel,"自主",-43,144,100,act(function(c)
             if c.control.goal then c:set_autonomy(true) else edit_goal(c) end
         end))
-        local listening=button(panel,"聊天监听：关",114,110,164,act(function(c) c:set_listening(not c.listening) end))
+        local listening=button(panel,"聊天监听：关",114,144,164,act(function(c) c:set_listening(not c.listening) end))
         listening:SetTooltip("开启后，聊天请以 @自己、@伙伴名 或 @all 开头。")
-        local edit=button(panel,"编辑目标",143,74,108,act(edit_goal))
+        local edit=button(panel,"编辑目标",143,108,108,act(edit_goal))
 
-        local all=button(panel,"全体",-151,37,100,function() selected_id=nil;refresh() end)
+        local all=button(panel,"全体",-151,71,100,function() selected_id=nil;refresh() end)
         local slots={}
         for i=1,Names.MAX+1 do
             local slot={}
-            local y=-4-(i-1)*34
+            local y=30-(i-1)*34
             slot.name=button(panel,"",-123,y,155,function()
                 selected_id=slot.id
                 refresh()
@@ -87,22 +87,22 @@ function M.install(G,postconstruct,get_client)
                 c:command(command..(selected and " @"..selected.name or " @all"))
             end)
         end
-        local stop=button(panel,"停止并待命",-155,-118,120,manual("stop"))
-        local follow=button(panel,"跟随我",-45,-118,92,manual("follow"))
-        local self_btn=button(panel,"托管自己",57,-118,104,act(function(c)
+        local stop=button(panel,"停止并待命",-155,-152,120,manual("stop"))
+        local follow=button(panel,"跟随我",-45,-152,92,manual("follow"))
+        local self_btn=button(panel,"托管自己",57,-152,104,act(function(c)
             local st=c:panel_state()
             c:set_self(not st.self_bound)
         end))
-        local summon=button(panel,"召唤伙伴",165,-118,104,act(function(c)
+        local summon=button(panel,"召唤伙伴",165,-152,104,act(function(c)
             input(c,"伙伴名字（1–12 字）",nil,12,function(text)
                 if text:match("^%s*$") then return end
                 return c:summon(text)
             end)
         end))
-        local recall=button(panel,"召回所选",-70,-152,123,act(function(c)
+        local recall=button(panel,"召回所选",-70,-186,123,act(function(c)
             if selected and not selected.is_self then c:summon(selected.name) end
         end))
-        local release=button(panel,"解除绑定",70,-152,123,manual("release"))
+        local release=button(panel,"解除绑定",70,-186,123,manual("release"))
 
         refresh=function()
             local controller=get_client()

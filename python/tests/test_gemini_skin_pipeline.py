@@ -208,6 +208,21 @@ class GeminiSkinPipelineTests(unittest.TestCase):
         self.assertAlmostEqual(f20[0], f22[0], delta=0.25)
         self.assertAlmostEqual(f20[1] - f20[3] / 2.0, f22[1] - f22[3] / 2.0, delta=0.25)
 
+        # Open waving hand (hand:13) must be oriented with wrist at TOP and splayed fingers at BOTTOM
+        h13_crop = atlas.crop(atlas_rect("hand", 13))
+        h13_w, h13_h = h13_crop.size
+        h13_px = h13_crop.load()
+
+        def _row_x_span(ys: range) -> int:
+            xs = [x for y in ys for x in range(h13_w) if h13_px[x, y][3] > 128]
+            return (max(xs) - min(xs) + 1) if xs else 0
+
+        top_wrist_span = _row_x_span(range(0, max(1, int(h13_h * 0.15))))
+        bot_finger_span = _row_x_span(range(int(h13_h * 0.45), h13_h))
+        self.assertGreater(top_wrist_span, 0)
+        self.assertGreater(bot_finger_span, 0)
+        self.assertLess(top_wrist_span, bot_finger_span * 0.75)
+
 
 if __name__ == "__main__":
     unittest.main()

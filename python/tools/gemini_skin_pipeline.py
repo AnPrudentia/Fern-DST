@@ -938,6 +938,8 @@ def _slice_sheet_cells(
         adj_cell["cell_scale"] = float(cell["cell_scale"]) * max(1e-3, uniform_factor)
         if layout.get("sheet_id") == "sheet4_limbs" and cell["symbol"] == "arm_lower" and int(cell["frame_idx"]) == 2:
             clean = ImageOps.mirror(clean)
+        if layout.get("sheet_id") == "sheet5_hands" and cell["symbol"] == "hand" and int(cell["frame_idx"]) == 13:
+            clean = clean.transpose(Image.Transpose.ROTATE_180)
         if cell["symbol"] == "face" and layout.get("sheet_id") != "rework_derived":
             clean = _unmix_face_blush(clean)
             clean = _fill_enclosed_eye_pinholes(clean)

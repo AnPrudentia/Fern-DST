@@ -101,7 +101,8 @@ class PlanningClient:
         else:
             result = self.companion_model(context, history, cancel)
         plans = {row["buddy_id"]: row["plan"] for row in result["assignments"]}
-        return json.dumps(context, ensure_ascii=False), result["_assistant_message"], plans
+        user_msg = result.get("_prompt_user_message") or json.dumps(context, ensure_ascii=False)
+        return user_msg, result["_assistant_message"], plans
 
     def new_intent(self, identity, row):
         return self.handled.get(identity, (None,))[0] != row["intent_version"]
@@ -204,6 +205,8 @@ class PlanningClient:
             self.cancel.set()
         if self.pending:
             self.pending.cancel()
+        if self.external_backend is not None and hasattr(self.external_backend, "close"):
+            self.external_backend.close()
 
 
 async def run_planning_loop(client, *, poll, max_cycles=0, companion_model=None,

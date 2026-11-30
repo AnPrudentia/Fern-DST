@@ -491,6 +491,7 @@ class CompanionTasks:
         clone.goals = copy.deepcopy(self.goals, memo)
         clone.search.paused = copy.deepcopy(self.search.paused, memo)
         clone.search.recent_legs = copy.deepcopy(self.search.recent_legs, memo)
+        clone.search.recent_points = copy.deepcopy(self.search.recent_points, memo)
         clone.search.last_version = self.search.last_version
         clone.search.position = copy.deepcopy(self.search.position, memo)
         clone.search.strategy = self.search.strategy
@@ -727,6 +728,18 @@ class CompanionTasks:
             result["world_map"] = self.search.graph.summary(cur_node)
         return result
 
+    def _teammate_positions(self, observed) -> list[tuple[float, float]]:
+        if self.team_positions_provider is None:
+            return []
+        my_id = observed.get("buddy_id")
+        positions = self.team_positions_provider() or {}
+        return [
+            (float(pos[0]), float(pos[1]))
+            for mid, pos in positions.items()
+            if mid != my_id and isinstance(pos, (tuple, list)) and len(pos) >= 2
+            and number(pos[0]) and number(pos[1])
+        ]
+
     def defer_task(self, task_id, reason):
         self.goals.records[task_id].update(blocked=reason, companion_deferred=reason)
 
@@ -890,6 +903,16 @@ class CompanionTasks:
             intermediate = CompanionTasks._auto_intermediate_craft(target["recipe_id"], observed)
             if intermediate is not None:
                 return "craft", {"recipe_id": intermediate}
+            if row.get("reason") == "technology_or_unlock_required" and "visit_building" in capabilities(observed):
+                tech_priority = {"researchlab2": 4, "researchlab": 3, "researchlab3": 2, "researchlab4": 1}
+                stations = [
+                    b for b in ((observed.get("places") or {}).get("buildings") or [])
+                    if isinstance(b, dict) and b.get("id") and b.get("prefab") in tech_priority
+                ]
+                if stations:
+                    best = max(stations, key=lambda b: (tech_priority[b["prefab"]], -(b.get("distance") or 999)))
+                    if not best.get("arrived"):
+                        return "visit_building", {"building_id": best["id"]}
             return "needs_replan", {"reason": row.get("reason", "recipe_not_ready"), "recipe_id": target["recipe_id"]}
         if not placement:
             return "craft", {"recipe_id": target["recipe_id"]}
@@ -1404,6 +1427,7 @@ class CompanionTasks:
                                 target["prefab"], observed,
                                 max_distance=task["search_budget_distance"] - record["distance"],
                                 source_prefabs=sp, mode="frontier_only",
+                                avoid_positions=self._teammate_positions(observed),
                             )
                         if point:
                             excluded_products = set()
@@ -1434,6 +1458,7 @@ class CompanionTasks:
                     direction=target.get("direction"),
                     stop_on_products=target.get("stop_on_products"),
                     stop_on_pois=target.get("stop_on_pois"),
+                    avoid_positions=self._teammate_positions(observed),
                 )
                 if point:
                     products = list(target.get("stop_on_products") or [])[:6]

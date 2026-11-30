@@ -105,6 +105,22 @@ class TaskService:
                  control.get("mode") == "autonomous", goal)
         return actor.tasks.view(snapshot) if actor.basis == basis and actor.plan else None
 
+    def _new_tasks(self):
+        if self.host is not None:
+            host = self.host
+            completed = getattr(host, "completed_team_tasks", None)
+            completed_provider = (
+                completed if callable(completed)
+                else (lambda: host.completed_team_tasks) if hasattr(host, "completed_team_tasks")
+                else None
+            )
+            return CompanionTasks(
+                graph=getattr(host, "world_graph", None),
+                team_completed_provider=completed_provider,
+                team_positions_provider=getattr(host, "member_positions", None),
+            )
+        return CompanionTasks()
+
     def prepare(self, actor, packet, raw, previous, *, replace=False):
         state = packet["state"]
         rows = raw.get("tasks")
@@ -117,7 +133,7 @@ class TaskService:
         if any(isinstance(row, dict) and "type" in row for row in rows):
             raw = expand_assignment(raw, context)
         clean = validate_companion(raw, context)
-        runtime = deepcopy(actor.tasks) if previous else CompanionTasks()
+        runtime = deepcopy(actor.tasks) if previous else self._new_tasks()
         if replace:
             runtime.plan = clean
             runtime.goals.adopt(clean)
@@ -164,6 +180,8 @@ class TaskService:
                 return {"paused": True, "members": {}, "interaction": team_state["control"]}
             members = {}
             for identity in team_state["members"]:
+                if self.host is None or identity not in self.host.agents:
+                    continue
                 actor, packet = self.actor(identity)
                 state = packet["state"]
                 control = state["control"]
@@ -321,7 +339,7 @@ class TaskService:
                     raw["camp_site"] = previous["camp_site"]
                 board, runtime = self.prepare(actor, packet, raw, previous, replace=True)
             else:
-                board, runtime = None, CompanionTasks()
+                board, runtime = None, self._new_tasks()
             if self.stop_changed_action(actor, packet, board) and runtime:
                 runtime.pause_search()
             if board:

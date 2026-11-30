@@ -52,8 +52,9 @@ def main():
     parser.add_argument("--execute", action="store_true")
     parser.add_argument("--max-cycles", type=int, default=0)
     parser.add_argument("--backend", choices=BACKENDS, default="deepseek")
-    parser.add_argument("--backend-cmd", help="Custom executable/command for claude/codex/dsh backend")
+    parser.add_argument("--backend-cmd", help="Custom executable/command for claude/codex/agy/dsh backend")
     parser.add_argument("--backend-model", help="Optional model name passed to external CLI backend")
+    parser.add_argument("--backend-effort", help="Optional reasoning/thinking effort level (e.g. low, medium, high, max) for agy/claude/codex")
     parser.add_argument("--dsh-url", help="Local DSH HTTP callback URL for --backend dsh-http")
     parser.add_argument(
         "--print-pair-command", action="store_true",
@@ -82,7 +83,7 @@ def main():
         else:
             planner = ExternalAgentBackend(
                 args.backend, role="companion", command=args.backend_cmd,
-                model=args.backend_model, dsh_url=args.dsh_url,
+                model=args.backend_model, effort=args.backend_effort, dsh_url=args.dsh_url,
             )
     print(f"Companion mode (backend={args.backend}): server executes; this computer alone pays for its model calls.")
     try:

@@ -117,7 +117,7 @@ function M.new(G,E)
             q.transfer_target=r.player
         elseif q.op=="give_buddy" then
             local tid=q.args.target_buddy_id
-            if tid~="self" and tid~="buddy1" and tid~="buddy2" then return false,"invalid_target_buddy" end
+            if tid~="self" and tid~="buddy1" and tid~="buddy2" and tid~="buddy3" and tid~="buddy4" then return false,"invalid_target_buddy" end
             local target=r.resolve_buddy and r.resolve_buddy(tid)
             if not target or not target:IsValid() or target==a or E.dead(target) then return false,"target_buddy_unavailable" end
             if E.distance(a,target)>20 then return false,"target_buddy_out_of_range" end

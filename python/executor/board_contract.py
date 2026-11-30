@@ -1,6 +1,8 @@
 """Pure task-board contract validation, compact-assignment expansion, and exchange trimming."""
 from __future__ import annotations
 
+import json
+
 from common import autonomy
 from common.companion_transfer import COUNTED_TARGETS, STORAGE_TARGETS, TRANSFER_TARGETS
 from common.task_board import TEAM_DEP_RE
@@ -123,10 +125,21 @@ def validate_plan(raw, context=None):
                     for r in (observed.get("places") or {}).get("buildings", [])):
                 raise ValueError("Visit task requires a remembered available building ID")
             if target.get("recipe_id"):
-                row = catalog.get(target["recipe_id"], {})
-                if (not row.get("supported") or row.get("product") != target["prefab"]
-                        or bool(row.get("placement")) != (target["type"] == "structure")):
-                    raise ValueError("Task requires a matching queried supported recipe: " + target["recipe_id"])
+                rid = target["recipe_id"]
+                row = catalog.get(rid, {})
+                if not row.get("supported"):
+                    raise ValueError(f"Task requires a matching queried supported recipe: {rid} (not in observed supported recipes)")
+                if row.get("product") != target["prefab"]:
+                    raise ValueError(
+                        f"Task requires a matching queried supported recipe: {rid} "
+                        f"(recipe produces '{row.get('product')}', not prefab '{target['prefab']}'; omit recipe_id for raw gathering/mining)"
+                    )
+                if bool(row.get("placement")) != (target["type"] == "structure"):
+                    expected_type = "structure" if row.get("placement") else "inventory"
+                    raise ValueError(
+                        f"Task requires a matching queried supported recipe: {rid} "
+                        f"(must use type='{expected_type}', not '{target['type']}')"
+                    )
     if "reply" in raw:
         try:
             plan["reply"] = autonomy.validate_text(raw["reply"])
@@ -193,7 +206,8 @@ def validate_team_plan(raw, context, catalogs=None):
     if compact:
         assignments = [{"buddy_id": identity, "plan": plan} for identity, plan in assignments.items()]
     elif raw.get("kind") != "team_plan":
-        raise ValueError("Return assignments keyed by requested buddy ID")
+        preview = json.dumps(raw, ensure_ascii=False)[:220]
+        raise ValueError(f"Return assignments keyed by requested buddy ID (got={preview})")
     if not isinstance(assignments, list) or len(assignments) != len(requested):
         raise ValueError("Provide one assignment for each request_id")
     clean = []
@@ -273,3 +287,93 @@ def validate_team_plan(raw, context, catalogs=None):
         if context["interaction"].get("mode") == "autonomous":
             outcome = "working"
     return {"kind": "team_plan", "assignments": clean, "outcome": outcome}
+
+
+COMPACT_TASK_TYPES = [
+    "collect", "inventory", "explore", "structure",
+    "equip", "unequip", "eat", "heal",
+    "give_owner", "give_buddy", "drop_item",
+    "deposit", "withdraw", "inspect_storage", "receive_item",
+    "visit_building", "move_to", "return_owner", "follow", "stay",
+    "set_home", "return_home", "stay_home",
+    "refuel", "hunger_ratio", "health_ratio", "thermal_comfort",
+    "cook_meal", "ignite_tree", "deploy", "fertilize", "dry_meat",
+    "attack", "defend_owner",
+]
+
+
+def team_plan_json_schema(request_ids: list[str] | None = None) -> dict:
+    """Compact, FSM-safe JSON Schema for external CLI --json-schema / --output-schema."""
+    task_item = {
+        "type": "object",
+        "required": ["type"],
+        "properties": {
+            "id": {"type": "string"},
+            "type": {"type": "string", "enum": COMPACT_TASK_TYPES},
+            "title": {"type": "string"},
+            "priority": {"type": "integer"},
+            "focus": {"type": "boolean"},
+            "depends_on": {"type": "array", "items": {"type": "string"}},
+            "prefab": {"type": "string"},
+            "count": {"type": "integer"},
+            "recipe_id": {"type": "string"},
+            "allow_search": {"type": "boolean"},
+            "source_prefabs": {"type": "array", "items": {"type": "string"}},
+            "cells": {"type": "integer"},
+            "direction": {"type": "string"},
+            "stop_on_products": {"type": "array", "items": {"type": "string"}},
+            "stop_on_pois": {"type": "array", "items": {"type": "string"}},
+            "x": {"type": "number"},
+            "z": {"type": "number"},
+            "radius": {"type": "number"},
+            "arrival_radius": {"type": "number"},
+            "building_id": {"type": "string"},
+            "anchor_id": {"type": "string"},
+            "home_id": {"type": "string"},
+            "container_guid": {"type": "integer"},
+            "target_buddy_id": {"type": "string"},
+            "target_guid": {"type": "integer"},
+            "tree_guid": {"type": "integer"},
+            "fuel_prefab": {"type": "string"},
+            "product": {"type": "string"},
+            "ingredients": {"type": "array", "items": {"type": "string"}},
+            "at_least": {"type": "number"},
+            "min_temp": {"type": "number"},
+            "max_temp": {"type": "number"},
+            "max_moisture": {"type": "number"},
+            "charge_heatrock": {"type": "string"},
+            "min_health_ratio": {"type": "number"},
+            "duration": {"type": "number"},
+        },
+    }
+    actor_plan = {
+        "type": "object",
+        "required": ["reply"],
+        "properties": {
+            "reply": {"type": "string"},
+            "goal": {"type": "string"},
+            "outcome": {"type": "string", "enum": ["reply", "blocked", "completed"]},
+            "evidence": {"type": "string"},
+            "tasks": {"type": "array", "minItems": 1, "maxItems": 6, "items": task_item},
+            "cancel_task_ids": {"type": "array", "items": {"type": "string"}},
+        },
+    }
+    ids = [i for i in (request_ids or []) if isinstance(i, str) and i]
+    if ids:
+        assignments_schema = {
+            "type": "object",
+            "properties": {identity: actor_plan for identity in ids},
+            "required": ids,
+        }
+    else:
+        assignments_schema = {
+            "type": "object",
+            "additionalProperties": actor_plan,
+        }
+    return {
+        "type": "object",
+        "required": ["assignments"],
+        "properties": {
+            "assignments": assignments_schema,
+        },
+    }

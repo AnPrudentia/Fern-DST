@@ -1,4 +1,13 @@
-local M={MAX=2}
+local M={
+    MAX=4,
+    BUDDY_IDS={"buddy1","buddy2","buddy3","buddy4"},
+    ALL_IDS={"self","buddy1","buddy2","buddy3","buddy4"},
+    DEFAULT_NAMES={buddy1="一号",buddy2="二号",buddy3="三号",buddy4="四号"},
+}
+local BUDDY_SET={buddy1=true,buddy2=true,buddy3=true,buddy4=true}
+local ALL_SET={self=true,buddy1=true,buddy2=true,buddy3=true,buddy4=true}
+function M.is_buddy_id(id) return BUDDY_SET[id]==true end
+function M.is_valid_id(id) return ALL_SET[id]==true end
 function M.is_all(name)
     return name=="全体" or name:lower()=="all"
 end

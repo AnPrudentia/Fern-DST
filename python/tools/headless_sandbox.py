@@ -1980,6 +1980,107 @@ def run_suite(args: argparse.Namespace) -> int:
         assert hp > 70, f"Expected buddy healthy after hambat combat, got hp={hp}"
         return f"hambat crafted+equipped, hound_guid={hound_guid} slain (hp={hp:.1f}), auto 2x cutstone -> icebox built"
 
+    def scenario_lua_reflex_darkness_and_evade(sb: HeadlessDSTSandbox) -> str:
+        sb.ensure_summoned("小威")
+        # Part 1: Night darkness reflex (no task active!) -> auto-equip carried torch, then auto-stow at day
+        sb.setup_arena({
+            "tag": "reflex_darkness",
+            "reset_buddy": True,
+            "clear_radius": 28,
+            "give_buddy": [{"prefab": "torch", "count": 1}],
+        })
+        sb.send_lua(
+            'TheWorld:PushEvent("ms_setclocksegs", {day=8, dusk=4, night=4}); '
+            'local p=TheWorld.state.phase; '
+            'if p=="day" then TheWorld:PushEvent("ms_nextphase"); TheWorld:PushEvent("ms_nextphase") '
+            'elseif p=="dusk" then TheWorld:PushEvent("ms_nextphase") end'
+        )
+        obs_night = sb.wait_observed(
+            lambda o: (o.get("world") or {}).get("phase") == "night"
+            and any(r.get("prefab") == "torch" and r.get("equipped") for r in (o.get("equipment") or [])),
+            timeout=15.0,
+        )
+        assert any(r.get("prefab") == "torch" and r.get("equipped") for r in (obs_night.get("equipment") or [])), (
+            f"Expected Lua darkness reflex to auto-equip torch at night, got {obs_night.get('equipment')}"
+        )
+        # Advance to day -> reflex-equipped torch should auto-stow
+        sb.send_lua('if TheWorld.state.phase=="night" then TheWorld:PushEvent("ms_nextphase") end')
+        obs_day = sb.wait_observed(
+            lambda o: (o.get("world") or {}).get("phase") == "day"
+            and not any(r.get("prefab") == "torch" and r.get("equipped") for r in (o.get("equipment") or [])),
+            timeout=15.0,
+        )
+        assert not any(r.get("prefab") == "torch" and r.get("equipped") for r in (obs_day.get("equipment") or [])), (
+            f"Expected Lua darkness reflex to auto-stow torch at day, got {obs_day.get('equipment')}"
+        )
+
+        # Part 1b: Night darkness reflex with NO torch, only cutgrass x2 + twigs x2 -> emergency craft & equip torch!
+        sb.setup_arena({
+            "tag": "reflex_darkness_craft",
+            "reset_buddy": True,
+            "clear_radius": 28,
+            "give_buddy": [
+                {"prefab": "cutgrass", "count": 2},
+                {"prefab": "twigs", "count": 2},
+            ],
+        })
+        sb.send_lua(
+            'TheWorld:PushEvent("ms_setclocksegs", {day=8, dusk=4, night=4}); '
+            'local p=TheWorld.state.phase; '
+            'if p=="day" then TheWorld:PushEvent("ms_nextphase"); TheWorld:PushEvent("ms_nextphase") '
+            'elseif p=="dusk" then TheWorld:PushEvent("ms_nextphase") end'
+        )
+        try:
+            obs_craft_night = sb.wait_observed(
+                lambda o: (o.get("world") or {}).get("phase") == "night"
+                and any(r.get("prefab") == "torch" and r.get("equipped") for r in (o.get("equipment") or [])),
+                timeout=10.0,
+            )
+        except TimeoutError:
+            cur = ((sb.bridge.observe()["state"].get("members") or {}).get("buddy1") or {}).get("companion") or {}
+            raise AssertionError(
+                f"Part 1b timeout: world={cur.get('world')}, inv={(cur.get('buddy') or {}).get('inventory')}, "
+                f"eq={cur.get('equipment')}, recipes_torch={(cur.get('recipes') or {}).get('torch')}"
+            )
+        assert any(r.get("prefab") == "torch" and r.get("equipped") for r in (obs_craft_night.get("equipment") or [])), (
+            f"Expected Lua darkness reflex to emergency-craft & equip torch at night, got {obs_craft_night.get('equipment')}"
+        )
+        sb.send_lua('if TheWorld.state.phase=="night" then TheWorld:PushEvent("ms_nextphase") end')
+
+        # Part 2: Close hostile evade reflex while self is idle (no active task)
+        sb.send_lua('HEADLESS.command("self on")')
+        try:
+            sb.wait_observed(lambda o: bool(o.get("bound") and o.get("token")), member_id="self", timeout=15.0)
+            arena = sb.setup_arena({
+                "tag": "reflex_evade",
+                "clear_owner_inventory": True,
+                "reset_owner": True,
+                "owner_invincible": False,
+                "clear_radius": 28,
+                "spawns": [{"prefab": "spider", "dx": 4, "dz": 0}],
+            })
+            spider_guid = next(r["guid"] for r in arena["spawned"] if r["prefab"] == "spider")
+            obs_evade = sb.wait_observed(
+                lambda o: (o.get("escape") or {}).get("status") in {"escaping", "blocked"}
+                or all(
+                    e.get("guid") != spider_guid or float(e.get("distance") or 0) >= 7.5
+                    for e in (o.get("enemies") or [])
+                ),
+                member_id="self",
+                timeout=12.0,
+            )
+            hp = float((obs_evade.get("buddy") or {}).get("health") or 0)
+            assert hp >= 110, f"Expected self to evade spider without heavy damage, got hp={hp}"
+            return f"night auto-equip torch + day auto-stow=ok, self idle evade spider_guid={spider_guid} hp={hp:.1f}"
+        finally:
+            sb.send_lua('HEADLESS.command("self off")')
+            sb.send_lua("HEADLESS.set_owner_invincible(true)")
+            deadline = time.monotonic() + 6.0
+            while time.monotonic() < deadline:
+                if "self" not in (sb.bridge.observe()["state"].get("members") or {}):
+                    break
+                time.sleep(0.15)
+
     scenarios = [
         ("1. pairing_lua_engine", scenario_pairing),
         ("2. summon_collect_and_work", scenario_collect_and_work),
@@ -2005,6 +2106,7 @@ def run_suite(args: argparse.Namespace) -> int:
         ("22. harvest_ready_meatrack_and_magic_tech_build", scenario_harvest_ready_meatrack_and_magic_tech_build),
         ("23. team_shared_scout_and_long_range_handoff", scenario_team_shared_scout_and_long_range_handoff),
         ("24. auto_craft_hambat_and_icebox_midgame", scenario_auto_craft_hambat_and_icebox_midgame),
+        ("25. lua_reflex_darkness_and_evade", scenario_lua_reflex_darkness_and_evade),
     ]
     if args.only:
         tokens = [t.strip() for t in args.only.split(",") if t.strip()]

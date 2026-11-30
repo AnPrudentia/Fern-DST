@@ -14,6 +14,9 @@ LOCAL_ROUTE_LIMIT = 80
 KNOWN_ROUTE_LIMIT = 320
 KNOWN_SOURCE_TTL = 900
 ROAD_EXPLORE_BONUS = 12.0
+TEAMMATE_REPEL_RADIUS = 24.0
+TEAMMATE_REPEL_WEIGHT = 0.75
+LONG_LEG_BONUS_WEIGHT = 0.25
 DIRECTIONS = {
     "east": (1.0, 0.0),
     "west": (-1.0, 0.0),
@@ -34,6 +37,7 @@ class ResourceSearch:
         self.sources = self.graph.sources
         self.paused = {}
         self.recent_legs = OrderedDict()
+        self.recent_points = OrderedDict()
         self.last_version = None
         self.position = None
         self.strategy = None
@@ -140,14 +144,14 @@ class ResourceSearch:
             matches.append(row)
         return matches
 
-    def _offered_first_legs(self, points, max_distance):
+    def _offered_first_legs(self, points, max_distance, *, relax_recent=False):
         origin = cell_at(*self.position)
         now = self.clock()
         first_legs, queue = {}, []
         for point in points:
             identity = point.get("id")
             if (not isinstance(identity, str) or identity in self.paused
-                    or self.recent_legs.get((origin, identity), -math.inf) > now
+                    or (not relax_recent and self.recent_legs.get((origin, identity), -math.inf) > now)
                     or not all(number(point.get(k)) for k in ("x", "z"))):
                 continue
             distance = math.hypot(point["x"] - self.position[0], point["z"] - self.position[1])
@@ -156,6 +160,8 @@ class ResourceSearch:
                 continue
             first_legs[identity] = point
             heapq.heappush(queue, (distance, -distance, identity, cell))
+        if not first_legs and not relax_recent:
+            return self._offered_first_legs(points, max_distance, relax_recent=True)
         return origin, first_legs, queue
 
     def _step_toward_point(self, points, target_x, target_z, max_distance):
@@ -263,7 +269,16 @@ class ResourceSearch:
             self.strategy = "known_source"
         return leg
 
-    def select(self, product, observed, *, max_distance=20, source_prefabs=None, mode="any"):
+    @staticmethod
+    def _teammate_penalty(cx, cz, avoid_positions):
+        if not avoid_positions:
+            return 0.0
+        nearest = min(math.hypot(cx - ax, cz - az) for ax, az in avoid_positions)
+        if nearest < TEAMMATE_REPEL_RADIUS:
+            return (TEAMMATE_REPEL_RADIUS - nearest) * TEAMMATE_REPEL_WEIGHT
+        return 0.0
+
+    def select(self, product, observed, *, max_distance=20, source_prefabs=None, mode="any", avoid_positions=None):
         self.observe(observed)
         self.strategy = None
         perception = observed.get("perception") or {}
@@ -280,7 +295,7 @@ class ResourceSearch:
         memory = ([] if mode == "frontier_only"
                   else self._matching_memory(product, observed, source_prefabs=source_prefabs))
         points = perception.get("points", [])
-        leg = self.route_to_frontier(points, memory, sources, max_distance, mode=mode)
+        leg = self.route_to_frontier(points, memory, sources, max_distance, mode=mode, avoid_positions=avoid_positions)
         if leg is not None or mode == "known_only":
             return leg
         # Level 2 macro fallback when local 80u frontier is exhausted (e.g. dead-end peninsula).
@@ -299,7 +314,7 @@ class ResourceSearch:
                     return portal_leg
         return None
 
-    def select_explore(self, observed, *, max_distance=20, direction=None, stop_on_products=None, stop_on_pois=None):
+    def select_explore(self, observed, *, max_distance=20, direction=None, stop_on_products=None, stop_on_pois=None, avoid_positions=None):
         self.observe(observed)
         self.strategy = None
         perception = observed.get("perception") or {}
@@ -315,7 +330,10 @@ class ResourceSearch:
                         sources.add(source)
         poi_set = set(stop_on_pois) if stop_on_pois else None
         points = perception.get("points", [])
-        leg = self.route_to_explore(points, max_distance, direction=direction, sources=sources, poi_prefabs=poi_set)
+        leg = self.route_to_explore(
+            points, max_distance, direction=direction, sources=sources,
+            poi_prefabs=poi_set, avoid_positions=avoid_positions,
+        )
         if leg is not None:
             return leg
         # Level 2 macro fallback: escape fully-explored dead-end region via region graph.
@@ -334,7 +352,7 @@ class ResourceSearch:
                     return portal_leg
         return None
 
-    def route_to_frontier(self, points, memory, sources, max_distance, *, mode="any"):
+    def route_to_frontier(self, points, memory, sources, max_distance, *, mode="any", avoid_positions=None):
         # Rank destinations along observed land. Only dispatch the first,
         # server-offered leg; later legs are revalidated from the new position.
         origin, first_legs, queue = self._offered_first_legs(points, max_distance)
@@ -342,10 +360,9 @@ class ResourceSearch:
         route_limit = KNOWN_ROUTE_LIMIT if source_cells else LOCAL_ROUTE_LIMIT
         priors = room_resources()
         visited = {origin}
-        fallback = None
-        prior_route = None
+        candidates = []
         while queue:
-            distance, first_distance, first, cell = heapq.heappop(queue)
+            distance, neg_first_dist, first, cell = heapq.heappop(queue)
             if cell in visited:
                 continue
             visited.add(cell)
@@ -355,31 +372,33 @@ class ResourceSearch:
                 self.strategy = "known_source"
                 return first_legs[first]
             if mode != "known_only" and distance <= LOCAL_ROUTE_LIMIT and any(next_cell not in self.cells for next_cell in neighbors):
-                if prior_route is None and sources.intersection(priors.get(self.cells[cell].get("room_type"), ())):
-                    prior_route = first
-                if fallback is None:
-                    fallback = first
+                matches_prior = bool(sources.intersection(priors.get(self.cells[cell].get("room_type"), ())))
+                candidates.append((first, cell, distance, -neg_first_dist, matches_prior))
             if distance + CELL <= route_limit:
                 for next_cell in neighbors:
                     if next_cell not in visited and self.cells.get(next_cell, {}).get("land"):
-                        heapq.heappush(queue, (distance + CELL, first_distance, first, next_cell))
-        if mode == "known_only":
+                        heapq.heappush(queue, (distance + CELL, neg_first_dist, first, next_cell))
+        if mode == "known_only" or not candidates:
             return None
-        if prior_route is not None:
-            self.strategy = "room_prior"
-            return first_legs[prior_route]
-        if fallback is not None:
-            self.strategy = "unknown_frontier"
-            return first_legs[fallback]
-        return None
 
-    def route_to_explore(self, points, max_distance, *, direction=None, sources=None, poi_prefabs=None):
+        def score(item):
+            first, cell, distance, first_len, matches_prior = item
+            tier = 0 if matches_prior else 1
+            repel = self._teammate_penalty(cell[0] * CELL, cell[1] * CELL, avoid_positions)
+            long_bonus = min(first_len, 18.0) * LONG_LEG_BONUS_WEIGHT
+            return (tier, distance + repel - long_bonus, -first_len)
+
+        chosen_first, _, _, _, matches_prior = min(candidates, key=score)
+        self.strategy = "room_prior" if matches_prior else "unknown_frontier"
+        return first_legs[chosen_first]
+
+    def route_to_explore(self, points, max_distance, *, direction=None, sources=None, poi_prefabs=None, avoid_positions=None):
         origin, first_legs, queue = self._offered_first_legs(points, max_distance)
         priors = room_resources()
         visited = {origin}
         frontiers = []
         while queue:
-            distance, first_distance, first, cell = heapq.heappop(queue)
+            distance, neg_first_dist, first, cell = heapq.heappop(queue)
             if cell in visited:
                 continue
             visited.add(cell)
@@ -393,29 +412,31 @@ class ResourceSearch:
                     or WorldGraph.room_matches_poi(room_type, poi_prefabs)
                 )
                 on_road = bool(info.get("road"))
-                frontiers.append((first, cell, distance, matches_prior, on_road))
+                frontiers.append((first, cell, distance, -neg_first_dist, matches_prior, on_road))
             if distance + CELL <= LOCAL_ROUTE_LIMIT:
                 for next_cell in neighbors:
                     if next_cell not in visited and self.cells.get(next_cell, {}).get("land"):
-                        heapq.heappush(queue, (distance + CELL, first_distance, first, next_cell))
+                        heapq.heappush(queue, (distance + CELL, neg_first_dist, first, next_cell))
         if not frontiers:
             return None
         px, pz = self.position
         dir_vec = DIRECTIONS.get(direction)
 
         def score(item):
-            first, cell, distance, matches_prior, on_road = item
+            first, cell, distance, first_len, matches_prior, on_road = item
             tier = 0 if matches_prior else 1
+            cx, cz = cell[0] * CELL, cell[1] * CELL
+            repel = self._teammate_penalty(cx, cz, avoid_positions)
+            long_bonus = min(first_len, 18.0) * LONG_LEG_BONUS_WEIGHT
             if dir_vec is not None:
-                cx, cz = cell[0] * CELL, cell[1] * CELL
                 vx, vz = cx - px, cz - pz
                 norm = math.hypot(vx, vz) or 1.0
                 alignment = (vx * dir_vec[0] + vz * dir_vec[1]) / norm
-                return (tier, -round(alignment, 3), distance)
-            eff_dist = distance - (ROAD_EXPLORE_BONUS if on_road else 0.0)
+                return (tier, -round(alignment, 3), distance + repel - long_bonus)
+            eff_dist = distance + repel - (ROAD_EXPLORE_BONUS if on_road else 0.0) - long_bonus
             return (tier, eff_dist, distance)
 
-        chosen_first, _, _, matches_prior, on_road = min(frontiers, key=score)
+        chosen_first, _, _, _, matches_prior, on_road = min(frontiers, key=score)
         if matches_prior:
             self.strategy = "explore_prior"
         elif dir_vec is not None:
@@ -433,17 +454,38 @@ class ResourceSearch:
     def result(self, status, reason):
         if self.inflight:
             identity = self.inflight["point_id"]
-            until = self.clock() + 30
+            now = self.clock()
+            until = now + 30
             if status != "completed" or reason == "search_leg_timeout":
                 self.paused[identity] = until
                 if len(self.paused) > 256:
                     self.paused.pop(next(iter(self.paused)))
             elif reason == "search_leg_arrived" and self.inflight["origin_cell"] is not None:
-                edge = (self.inflight["origin_cell"], identity)
+                origin = self.inflight["origin_cell"]
+                edge = (origin, identity)
                 self.recent_legs[edge] = until
                 self.recent_legs.move_to_end(edge)
-                if len(self.recent_legs) > 32:
+                # Also cool down the immediate reverse leg (B -> A) to prevent 2-point ping-pong.
+                dx, dz = self.inflight.get("x"), self.inflight.get("z")
+                if number(dx) and number(dz):
+                    dest_cell = cell_at(dx, dz)
+                    rev_id = f"{origin[0]}:{origin[1]}"
+                    rev_edge = (dest_cell, rev_id)
+                    self.recent_legs[rev_edge] = now + 18
+                    self.recent_legs.move_to_end(rev_edge)
+                while len(self.recent_legs) > 64:
                     self.recent_legs.popitem(last=False)
+                # Break 3-point triangle oscillation: visiting the same point >=2 times within 30s pauses it.
+                prev_cnt, prev_exp = self.recent_points.get(identity, (0, -math.inf))
+                cnt = (prev_cnt + 1) if prev_exp > now else 1
+                self.recent_points[identity] = (cnt, until)
+                self.recent_points.move_to_end(identity)
+                while len(self.recent_points) > 64:
+                    self.recent_points.popitem(last=False)
+                if cnt >= 2:
+                    self.paused[identity] = now + 35
+                    if len(self.paused) > 256:
+                        self.paused.pop(next(iter(self.paused)))
         self.inflight = None
 
     def summary(self):

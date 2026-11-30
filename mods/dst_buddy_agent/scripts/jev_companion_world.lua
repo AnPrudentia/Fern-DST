@@ -253,15 +253,164 @@ function M.new(G,reply,validate_text,encoded_size,trace,options)
         if not h or not h.GetPercent then return 1 end
         return h:GetPercent()
     end
+    local NON_THREAT_ALLY={chester=true,hutch=true,glommer=true,abigail=true,bernie_active=true,bernie_big=true}
+    local REFLEX_LIGHTS={"minerhat","molehat","lantern","torch","lighter"}
+    local LIGHT_SET={minerhat=true,molehat=true,lantern=true,torch=true,lighter=true}
+    local FIRE_SOURCES={firepit=true,campfire=true,coldfire=true,coldfirepit=true,nightlight=true,dwarfstar=true}
+    local function item_usable(item)
+        if not item or not item:IsValid() then return false end
+        local c=item.components or {}
+        if c.fueled and c.fueled.GetPercent and c.fueled:GetPercent()<=0.02 then return false end
+        if c.finiteuses and c.finiteuses.GetPercent and c.finiteuses:GetPercent()<=0 then return false end
+        return true
+    end
+    local function has_equipped_light(a)
+        local inv=a and a.components and a.components.inventory
+        if not inv or not inv.GetEquippedItem then return false end
+        for _,slot in ipairs({G.EQUIPSLOTS.HEAD,G.EQUIPSLOTS.HANDS}) do
+            local item=inv:GetEquippedItem(slot)
+            if item and LIGHT_SET[item.prefab] and item_usable(item) then return true,item end
+        end
+        return false,nil
+    end
+    local function find_carried_light(a)
+        local inv=a and a.components and a.components.inventory
+        if not inv then return nil end
+        local stores={inv}
+        local ov=inv.GetOverflowContainer and inv:GetOverflowContainer()
+        if ov then stores[#stores+1]=ov end
+        for _,prefab in ipairs(REFLEX_LIGHTS) do
+            for _,store in ipairs(stores) do
+                for _,item in pairs(store.itemslots or store.slots or {}) do
+                    if item and item:IsValid() and item.prefab==prefab and item_usable(item) then return item end
+                end
+            end
+        end
+        return nil
+    end
+    local function find_lit_fire(a,max_dist)
+        local x,z=E.position(a)
+        local best,best_d=nil,max_dist*max_dist
+        for _,e in ipairs(G.TheSim:FindEntities(x,0,z,max_dist,nil,{"INLIMBO","FX","DECOR"})) do
+            if e and e:IsValid() and FIRE_SOURCES[e.prefab] then
+                local f=e.components and e.components.fueled
+                local lit=(not f) or (f.GetPercent and f:GetPercent()>0.02)
+                if lit then
+                    local ex,ez=E.position(e)
+                    local d=(ex-x)^2+(ez-z)^2
+                    if d<best_d then best,best_d={x=ex,z=ez,dist=math.sqrt(d)},d end
+                end
+            end
+        end
+        return best
+    end
+    function E.darkness_reflex(a,now,r)
+        if not a or not a:IsValid() or E.dead(a) then return false end
+        local state=G.TheWorld and G.TheWorld.state or {}
+        local is_night=state.isnight==true
+        local is_day=state.isday==true
+        local is_fullmoon=state.isfullmoon==true
+        local lw=a.LightWatcher
+        local lw_dark=lw and lw.IsInLight and lw:IsInLight()==false or false
+        local near_fire=find_lit_fire(a,5.5)~=nil
+        local inv=a.components and a.components.inventory
+
+        -- Auto-stow reflex-equipped handheld light during daytime or near a stable fire light.
+        local prev=r and r._reflex_light_item
+        if prev and (not prev:IsValid() or not (inv and inv:IsItemEquipped(prev))) then
+            if r then r._reflex_light_item=nil;r._reflex_light_safe_at=nil end
+            prev=nil
+        end
+        if prev then
+            if is_day or (near_fire and not lw_dark) then
+                if not r._reflex_light_safe_at then
+                    r._reflex_light_safe_at=now+(is_day and 0.5 or 2.0)
+                elseif now>=r._reflex_light_safe_at then
+                    if prev.prefab=="torch" or prev.prefab=="lantern" or prev.prefab=="lighter" then
+                        Storage.stow(a,prev)
+                    end
+                    r._reflex_light_item=nil;r._reflex_light_safe_at=nil
+                end
+            else
+                r._reflex_light_safe_at=nil
+            end
+        end
+
+        local in_dark=lw_dark or (is_night and not is_fullmoon and not near_fire)
+        if not in_dark then
+            if r then r._dark_seek=nil end
+            return false
+        end
+        if now<(r and r._next_dark_check or 0) then return r and r._dark_seek==true end
+        if r then r._next_dark_check=now+0.3 end
+
+        local equipped_light=has_equipped_light(a)
+        if equipped_light then
+            if r then r._dark_seek=nil end
+            return false
+        end
+
+        -- Priority 1: equip carried light (minerhat > molehat > lantern > torch > lighter).
+        local light_item=find_carried_light(a)
+        if light_item and inv then
+            inv:Equip(light_item)
+            if r then r._reflex_light_item=light_item;r._reflex_light_safe_at=nil;r._dark_seek=nil end
+            if trace then trace("darkness_reflex_equip",{buddy_guid=a.GUID,prefab=light_item.prefab}) end
+            return false
+        end
+
+        -- Priority 2: emergency craft a torch if cutgrass>=2 and twigs>=2.
+        local builder=a.components and a.components.builder
+        if builder and E.count(a,"cutgrass")>=2 and E.count(a,"twigs")>=2 and now>=(r and r._next_dark_craft or 0) then
+            local recipe=(G.GetValidRecipe and G.GetValidRecipe("torch")) or (G.AllRecipes and G.AllRecipes["torch"])
+            local has_ing=recipe and ((builder.HasIngredients and builder:HasIngredients(recipe)==true)
+                or (builder.CanBuild and builder:CanBuild("torch")==true))
+            if recipe and has_ing then
+                if r then r._next_dark_craft=now+1.5 end
+                local built=false
+                if builder.DoBuild then
+                    built=builder:DoBuild("torch")==true
+                end
+                if not built and builder.MakeRecipe then
+                    built=builder:MakeRecipe(recipe,nil,0,nil)==true
+                end
+                local eq_ok,eq_item=has_equipped_light(a)
+                local crafted=eq_ok and eq_item or find_carried_light(a)
+                if crafted and inv then
+                    if not eq_ok then inv:Equip(crafted) end
+                    if r then r._reflex_light_item=crafted;r._reflex_light_safe_at=nil;r._dark_seek=nil end
+                end
+                if trace then trace("darkness_reflex_craft_torch",{buddy_guid=a.GUID,built=built,equipped=crafted~=nil}) end
+                return not crafted
+            end
+        end
+
+        -- Priority 3: seek nearest lit fire source within 18 units.
+        local fire=find_lit_fire(a,18)
+        if fire and fire.dist>3.5 then
+            if r then r._dark_seek=true end
+            E.move(a,fire.x,fire.z)
+            if trace then trace("darkness_reflex_seek_fire",{buddy_guid=a.GUID,dist=round(fire.dist)}) end
+            return true
+        end
+        if r then r._dark_seek=nil end
+        return false
+    end
     function E.threats(a)
         local x,z=E.position(a)
         local threats={}
         for _,e in ipairs(G.TheSim:FindEntities(x,0,z,24,{"_combat"},{"INLIMBO","player","playerghost"})) do
             local c=e.components or {}
-            if e~=a and e:IsValid() and c.combat and c.combat.target==a
-                and not (c.health and c.health:IsDead()) then
+            if e~=a and e:IsValid() and not NON_THREAT_ALLY[e.prefab] and c.combat
+                and not (c.health and c.health:IsDead())
+                and not (c.follower and c.follower.leader and c.follower.leader:HasTag("player")) then
                 local ex,ez=E.position(e)
-                threats[#threats+1]={guid=e.GUID,prefab=e.prefab,x=ex,z=ez,radius=8,kind="hostile"}
+                local dist2=(ex-x)^2+(ez-z)^2
+                local targeting_me=c.combat.target==a
+                local close_hostile=(e:HasTag("hostile") or e:HasTag("monster")) and dist2<=6*6
+                if targeting_me or close_hostile then
+                    threats[#threats+1]={guid=e.GUID,prefab=e.prefab,x=ex,z=ez,radius=8,kind="hostile"}
+                end
             end
         end
         return threats

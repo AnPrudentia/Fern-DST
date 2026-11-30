@@ -193,7 +193,8 @@ class PlannerMemoryIntegrationTests(unittest.TestCase):
                 self.assertNotIn("buddy_id", t["function"]["parameters"].get("required", []))
             self.assertEqual(usage_seen, [{"prompt_tokens": 2222}])
             sys_prompt = captured["body"]["messages"][0]["content"]
-            self.assertLess(sys_prompt.index("split_work"), sys_prompt.index("Actor profile:"))
+            # Dynamic memory index must appear AFTER the static actor profile so Prefix Cache stays warm.
+            self.assertGreater(sys_prompt.index("split_work"), sys_prompt.index("Actor profile:"))
 
     def test_pre_compaction_memory_flush_writes_durable_entries_and_blocks_inferred_global(self):
         with tempfile.TemporaryDirectory() as tmp:

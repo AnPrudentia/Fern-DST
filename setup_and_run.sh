@@ -141,6 +141,7 @@ if [ -z "$BACKEND" ]; then
     echo "  [2] Claude Code CLI (--backend claude)"
     echo "  [3] Codex CLI (--backend codex)"
     echo "  [4] DSH CLI (--backend dsh)"
+    echo "  [5] Antigravity CLI (--backend agy)"
     read -r -p "请输入编号 [默认 1]: " backend_choice
 
     case "${backend_choice:-1}" in
@@ -148,6 +149,7 @@ if [ -z "$BACKEND" ]; then
         2) BACKEND="claude" ;;
         3) BACKEND="codex" ;;
         4) BACKEND="dsh" ;;
+        5) BACKEND="agy" ;;
         *) echo "无效选项：$backend_choice" >&2; exit 1 ;;
     esac
 fi

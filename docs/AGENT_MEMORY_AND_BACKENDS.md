@@ -80,6 +80,9 @@ python .\python\mcp_agent\mcp_agent.py --loop --execute --backend claude
 # Codex CLI（exec --json -，按 world_id 自动 resume thread）
 python .\python\mcp_agent\companion_agent.py --execute --backend codex
 
+# Antigravity CLI（agy --output-format json --json-schema -p，按 world_id 自动 --conversation 续会，支持 --backend-effort）
+python .\python\mcp_agent\companion_agent.py --execute --backend agy --backend-effort low
+
 # DSH CLI（默认调用 dsh-tui run --output-format json，通过 stdin 传参并按 --session-id 续会）或本地 HTTP 回调
 python .\python\mcp_agent\companion_agent.py --execute --backend dsh
 python .\python\mcp_agent\companion_agent.py --execute --backend dsh-http --dsh-url http://127.0.0.1:PORT/path

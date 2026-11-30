@@ -523,7 +523,7 @@ class ActorRunner:
             if self.external_board and op in {"completed", "idle", "blocked", "unsupported", "needs_replan"}:
                 self.external_review_reason = args.get("reason", op)
                 if task:
-                    self.tasks.defer_task(task["id"], self.reason)
+                    self.tasks.defer_task(task["id"], self.external_review_reason)
                 return
             if op == "waiting_storage":
                 marker = (task["id"], args["container_guid"])
@@ -722,7 +722,7 @@ class ActorClient:
 
 
 class TeamRunner:
-    """Unified server-side Task Executor host managing self/buddy1/buddy2 slots."""
+    """Unified server-side Task Executor host managing self and buddy1..buddy4 slots."""
 
     def __init__(self, client, planner=None, *, execute=False, log_path=None):
         self.client, self.planner, self.execute = client, planner, execute

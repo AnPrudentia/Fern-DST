@@ -46,6 +46,13 @@ def idle_review_reason(view):
         return "only_scheduled_tasks"
     if any(t.get("status") == "scheduled" for t in remaining):
         return "no_actionable_tasks"
+    if remaining and all(
+        t.get("status") == "blocked"
+        and str(t.get("blocked_reason") or "").startswith("dependencies: ")
+        and ":" in str(t.get("blocked_reason") or "")[len("dependencies: "):]
+        for t in remaining
+    ):
+        return None
     return "search_or_prerequisite_blocked"
 
 

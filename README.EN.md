@@ -1,6 +1,6 @@
 # DST Hierarchical Agent
 
-[中文版](README.md) · [Technical reference](docs/TECHNICAL.EN.md)
+[中文版](README.md) · [Technical reference](docs/TECHNICAL.EN.md) · [Buy Me a Coffee](https://buymeacoffee.com/wjc1207) · [Afdian (爱发电)](https://afdian.com/a/wjc1207)
 
 This repository contains two Don't Starve Together mods with a shared controller under `python/`.
 
@@ -56,3 +56,10 @@ python.exe .\python\run_tests.py
 See the [technical reference](docs/TECHNICAL.EN.md) for state data, action rules, candidate pruning, exploration and planning. Edit [DSTKnowledge.txt](data/DSTKnowledge.txt) to change the game knowledge supplied to the planner.
 
 Inspired by [TerraBlind](https://github.com/Reisenbug/TerraBlind).
+
+## Support This Project
+
+This project is completely free and open-source. If the AI companions brought you fun or helped your research, consider supporting ongoing development and live LLM testing costs:
+
+- 🌍 **[Buy Me a Coffee](https://buymeacoffee.com/wjc1207)**
+- 🇨🇳 **[Afdian (爱发电)](https://afdian.com/a/wjc1207)**

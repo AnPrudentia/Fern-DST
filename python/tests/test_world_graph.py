@@ -216,3 +216,61 @@ class WorldGraphTests(unittest.TestCase):
             done_view = runtime.view(obs)
             self.assertEqual(done_view["status"], "completed")
             self.assertEqual(done_view["tasks"][0]["found_poi"]["prefab"], "pigking")
+
+    def test_anti_pingpong_teammate_spread_and_long_leg_preference(self):
+        from executor.companion_search import ResourceSearch
+        now = [100.0]
+        search = ResourceSearch(clock=lambda: now[0])
+        # 1) Reverse edge + repeated arrival auto-pause breaks 2-point and 3-point oscillation
+        obs = {
+            "version": 1,
+            "world": {"world_id": "w_opt", "day": 1, "phase": "day"},
+            "buddy": {"position": {"x": 0.0, "z": 0.0}, "inventory": {}},
+            "capabilities": ["search"],
+            "perception": {
+                "cell_size": 4,
+                "cells": [
+                    {"gx": gx, "gz": gz, "land": True, "node_id": "W:0:BGGrass"}
+                    for gx in range(-4, 5) for gz in (-1, 0, 1)
+                ],
+                "points": [
+                    {"id": "1:0", "x": 4.0, "z": 0.0},
+                    {"id": "4:0", "x": 16.0, "z": 0.0},
+                    {"id": "-4:0", "x": -16.0, "z": 0.0},
+                ],
+            },
+        }
+        # 2) Teammate on east (+16, 0) pushes explorer west (-16, 0)
+        leg_spread = search.select_explore(obs, avoid_positions=[(16.0, 0.0)])
+        self.assertIsNotNone(leg_spread)
+        self.assertEqual(leg_spread["id"], "-4:0")
+
+        # 3) Long-leg preference: among east legs (4u vs 16u) heading to the same east frontier, prefer 16u
+        obs_east = {
+            **obs,
+            "version": 2,
+            "perception": {
+                "cell_size": 4,
+                "cells": [
+                    {"gx": gx, "gz": gz, "land": (gz == 0 and 0 <= gx <= 5), "node_id": "W:0:BGGrass"}
+                    for gx in range(-1, 6) for gz in (-1, 0, 1)
+                ],
+                "points": [
+                    {"id": "1:0", "x": 4.0, "z": 0.0},
+                    {"id": "4:0", "x": 16.0, "z": 0.0},
+                ],
+            },
+        }
+        leg_long = search.select_explore(obs_east)
+        self.assertIsNotNone(leg_long)
+        self.assertEqual(leg_long["id"], "4:0")
+
+        # 4) Visiting the same point_id twice within 30s pauses it automatically
+        search.start_leg("t1", {"point_id": "4:0", "x": 16.0, "z": 0.0})
+        search.result("completed", "search_leg_arrived")
+        self.assertIn(((4, 0), "0:0"), search.recent_legs)
+        self.assertNotIn("4:0", search.paused)
+        now[0] += 5.0
+        search.start_leg("t1", {"point_id": "4:0", "x": 16.0, "z": 0.0})
+        search.result("completed", "search_leg_arrived")
+        self.assertIn("4:0", search.paused)

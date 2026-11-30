@@ -87,11 +87,28 @@ class TeamDagAndCraftTests(unittest.TestCase):
                        "target": {"type": "inventory", "prefab": "rope", "count": 1, "recipe_id": "rope"}}],
         }, 1, observed=obs2)
         rt2.adopt(b2, obs2)
-        self.assertEqual(rt2.view(obs2)["tasks"][0]["status"], "blocked")
-        self.assertIn("buddy1:hand_grass", rt2.view(obs2)["tasks"][0]["blocked_reason"])
+        v_blocked = rt2.view(obs2)
+        self.assertEqual(v_blocked["tasks"][0]["status"], "blocked")
+        self.assertIn("buddy1:hand_grass", v_blocked["tasks"][0]["blocked_reason"])
+        # Waiting solely on a teammate's cross-actor dependency must not trigger idle blocked review.
+        from executor.priority_board import idle_review_reason
+        self.assertIsNone(idle_review_reason(v_blocked))
         team_done.add("buddy1:hand_grass")
         self.assertEqual(rt2.view(obs2)["tasks"][0]["status"], "ready")
         self.assertEqual(rt2.next_action(obs2)[1:], ("craft", {"recipe_id": "rope"}))
+        # TaskService._new_tasks() must preserve team providers and shared WorldGraph on fresh boards.
+        from types import SimpleNamespace
+        from mcp_server.task_service import TaskService
+        svc = TaskService(SimpleNamespace())
+        svc.host = SimpleNamespace(
+            world_graph=WorldGraph(),
+            completed_team_tasks={"buddy2:g1"},
+            member_positions=lambda: {"buddy2": (1.0, 2.0)},
+        )
+        fresh = svc._new_tasks()
+        self.assertIs(fresh.search.graph, svc.host.world_graph)
+        self.assertEqual(fresh.team_completed_provider(), {"buddy2:g1"})
+        self.assertEqual(fresh.team_positions_provider(), {"buddy2": (1.0, 2.0)})
 
     def test_give_buddy_bridge_validation_and_long_distance_approach(self):
         obs = observation()
@@ -175,3 +192,67 @@ class TeamDagAndCraftTests(unittest.TestCase):
             CompanionTasks.recipe_action({"type": "inventory", "prefab": "spear", "count": 1, "recipe_id": "spear"}, obs)[0],
             "needs_replan",
         )
+        # 4) Missing technology auto-visits remembered tech station when not yet arrived, then stops once arrived
+        obs["capabilities"].append("visit_building")
+        obs["places"] = {
+            "buildings": [
+                {"id": "b_sci", "prefab": "researchlab", "distance": 12.0, "arrived": False},
+                {"id": "b_alc", "prefab": "researchlab2", "distance": 18.0, "arrived": False},
+            ]
+        }
+        self.assertEqual(
+            CompanionTasks.recipe_action({"type": "inventory", "prefab": "spear", "count": 1, "recipe_id": "spear"}, obs),
+            ("visit_building", {"building_id": "b_alc"}),
+        )
+        obs["places"]["buildings"][1]["arrived"] = True
+        self.assertEqual(
+            CompanionTasks.recipe_action({"type": "inventory", "prefab": "spear", "count": 1, "recipe_id": "spear"}, obs)[0],
+            "needs_replan",
+        )
+
+    def test_external_board_defer_preserves_actual_reason_instead_of_stale_dialogue(self):
+        import asyncio
+        from executor.team_runner import ActorRunner
+
+        obs = observation()
+        obs["capabilities"].append("craft")
+        obs["recipes"] = {
+            "boards": {
+                "recipe_id": "boards", "product": "boards", "placement": False,
+                "supported": True, "ready": False, "reason": "technology_or_unlock_required",
+                "ingredients": [{"prefab": "log", "count": 4, "carried": 4, "missing": 0}],
+            }
+        }
+        runner = ActorRunner(client=None, planner=None, execute=True, buddy_id="buddy1", external_board=True)
+        try:
+            runner.reason = "player_dialogue"
+            runner.observed = obs
+            runner.basis = ("local", obs.get("token"), 1, False, None)
+            runner.plan = runner.tasks.adopt(validate_board({
+                "goal": "Craft boards",
+                "reply": "我来做木板。",
+                "tasks": [{"id": "chest_boards", "title": "Craft boards",
+                           "target": {"type": "inventory", "prefab": "boards", "count": 1, "recipe_id": "boards"}}],
+            }, 1, observed=obs), obs)
+
+            async def _fake_rpc(name, **args):
+                if name == "buddy_observe":
+                    return {
+                        "session_id": "local",
+                        "state": {
+                            "paused": False,
+                            "ready": True,
+                            "control": {"enabled": True, "mode": "instruction", "revision": 1, "message": "make boards"},
+                            "companion": obs,
+                        },
+                    }
+                raise AssertionError(f"Unexpected RPC: {name}")
+
+            runner.rpc = _fake_rpc
+            asyncio.run(runner.cycle())
+            view = runner.tasks.view(obs)
+            self.assertEqual(runner.external_review_reason, "technology_or_unlock_required")
+            self.assertEqual(view["tasks"][0]["status"], "blocked")
+            self.assertEqual(view["tasks"][0]["blocked_reason"], "technology_or_unlock_required")
+        finally:
+            asyncio.run(runner.close())

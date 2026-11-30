@@ -1,6 +1,7 @@
 """Companion planning profile; request policy and task scheduling are shared."""
 import json
 import copy
+import os
 
 from common.paths import DATA_DIR
 from common.recipes import RECIPE_TOOL, query_recipes
@@ -18,6 +19,104 @@ TIMED_RETURN_FORMAT = (
     '"target":{"type":"return_owner"},"at":{"day":1,"phase":"night"}}. '
     'return_owner.target contains only type; at belongs to the task alongside target. '
 )
+
+
+def slim_planning_context(context: dict, *, include_supported_recipes: bool = False) -> dict:
+    """Return a token-efficient copy of the planning context without mutating raw server snapshots.
+
+    Strips high-volume low-level fields already consumed by deterministic Python executors or
+    accessible on demand via query tools (`query_recipes`, `query_meals`, `query_places`), and
+    hoists team-shared maps/memories/places to top-level keys so multi-actor plans do not repeat them:
+      - `observation.perception.cells` / `points` / `walkable_points`
+      - `observation.recipes` verbose ingredient catalogs (keeps `ready` list + optional compact map)
+      - `observation.camp_work.meals` static crockpot recipe table
+      - `current_task_board.world_map` & `search_memory` hoisted to `shared_world_map` / `shared_search_memory`
+      - `observation.places` hoisted & compacted to `shared_places` when 2+ members are present
+    """
+    if not isinstance(context, dict) or "members" not in context:
+        return context
+    raw_members = context.get("members") or {}
+    multi_member = len(raw_members) >= 2
+    out = {k: v for k, v in context.items() if k != "members"}
+    members = {}
+    shared_world_map = None
+    shared_search_memory = None
+    shared_home = None
+    shared_buildings: dict[str, dict] = {}
+    for mid, actor in raw_members.items():
+        if not isinstance(actor, dict):
+            members[mid] = actor
+            continue
+        slim_actor = dict(actor)
+        obs = actor.get("observation")
+        if isinstance(obs, dict):
+            slim_obs = dict(obs)
+            perc = slim_obs.get("perception")
+            if isinstance(perc, dict):
+                slim_obs["perception"] = {
+                    k: v for k, v in perc.items()
+                    if k not in {"cells", "points", "walkable_points", "leg_points"}
+                }
+            recipes = slim_obs.get("recipes")
+            if isinstance(recipes, dict):
+                ready = sorted(
+                    rid for rid, row in recipes.items()
+                    if isinstance(row, dict) and row.get("supported") and row.get("ready")
+                )
+                if include_supported_recipes:
+                    slim_obs["recipes"] = {
+                        rid: {k: v for k, v in row.items() if k in {"product", "ready", "placement"}}
+                        for rid, row in recipes.items()
+                        if isinstance(row, dict) and row.get("supported")
+                    }
+                else:
+                    slim_obs["recipes_summary"] = {
+                        "ready": ready,
+                        "supported_count": sum(
+                            1 for row in recipes.values()
+                            if isinstance(row, dict) and row.get("supported")
+                        ),
+                        "note": "Use query_recipes for detailed ingredients/tech.",
+                    }
+                    slim_obs.pop("recipes", None)
+            camp_work = slim_obs.get("camp_work")
+            if isinstance(camp_work, dict) and "meals" in camp_work:
+                slim_obs["camp_work"] = {k: v for k, v in camp_work.items() if k != "meals"}
+            if multi_member and isinstance(slim_obs.get("places"), dict):
+                places = slim_obs.pop("places")
+                if not shared_home and places.get("home"):
+                    shared_home = places["home"]
+                for b in places.get("buildings") or []:
+                    if isinstance(b, dict) and b.get("id"):
+                        shared_buildings[b["id"]] = {
+                            k: b[k] for k in ("id", "prefab", "x", "z", "status") if k in b
+                        }
+            slim_actor["observation"] = slim_obs
+        board = actor.get("current_task_board")
+        if multi_member and isinstance(board, dict):
+            slim_board = dict(board)
+            wmap = slim_board.pop("world_map", None)
+            if isinstance(wmap, dict):
+                if shared_world_map is None:
+                    shared_world_map = {k: v for k, v in wmap.items() if k != "current_region"}
+                if wmap.get("current_region"):
+                    slim_board["current_region"] = wmap["current_region"]
+            smem = slim_board.pop("search_memory", None)
+            if isinstance(smem, dict) and shared_search_memory is None:
+                shared_search_memory = smem
+            slim_actor["current_task_board"] = slim_board
+        members[mid] = slim_actor
+    if shared_world_map is not None:
+        out["shared_world_map"] = shared_world_map
+    if shared_search_memory is not None:
+        out["shared_search_memory"] = shared_search_memory
+    if multi_member and (shared_home or shared_buildings):
+        out["shared_places"] = {
+            **({"home": shared_home} if shared_home else {}),
+            "buildings": list(shared_buildings.values()),
+        }
+    out["members"] = members
+    return out
 
 
 class CompanionPlanningError(RuntimeError):
@@ -240,7 +339,7 @@ class CompanionPlanner:
             return request_plan(self.api_url, self.key, self.model, context, history, cancel,
                                 recipe_query=self.recipe_query, on_error=self.error_handler)
         prompt = (
-            "You are ONE coordinator for up to two DST companions and optionally the owner's own piloted character (buddy_id=\"self\", is_self=true). Return JSON only. "
+            "You are ONE coordinator for up to four DST companions (buddy1..buddy4) and optionally the owner's own piloted character (buddy_id=\"self\", is_self=true). Return JSON only. "
             + COMPACT_FORMAT +
             "When buddy_id=\"self\" (is_self=true) is requested, that actor IS the human owner's character: do NOT assign follow, return_owner, give_owner, or receive_item to \"self\"; after finishing, speak in first person as the player's autopilot instead of promising to follow. "
             "Provide exactly one assignment per request_ids entry. Other companions continue executing. "
@@ -272,8 +371,8 @@ class CompanionPlanner:
             "Use start_at only for an explicit time requirement. Query tools at most four times per response. "
             "Use observed evidence before declaring the whole instruction complete. Plan essential survival and prerequisites "
             "without adding unrelated objectives. In autonomous mode continue toward the player's long-term goal. "
-            + ("\n\n" + self.memory_store.index_prompt() + "\n\n" if self.memory_store is not None else "")
             + companion_profile(compact=True)
+            + ("\n\n" + self.memory_store.index_prompt() if self.memory_store is not None else "")
         )
         catalogs = {identity: dict(actor["observation"].get("recipes") or {}) for identity, actor in context["members"].items()}
         tools = []
@@ -326,10 +425,12 @@ class CompanionPlanner:
             functions.update(self.memory_store.tool_functions())
             tools.extend(self.memory_store.tool_specs())
         prior_turns = list(history) if self.preserve_history else recent_exchanges(history)
+        prompt_user_json = json.dumps(slim_planning_context(context), ensure_ascii=False)
+        effort = (os.getenv("DEEPSEEK_REASONING_EFFORT") or "medium").strip() or "medium"
         body = {"model": self.model, "messages": [{"role": "system", "content": prompt},
             *[m for user, assistant in prior_turns for m in ({"role": "user", "content": user}, {"role": "assistant", "content": assistant})],
-            {"role": "user", "content": json.dumps(context, ensure_ascii=False)}], "tools": tools,
-            "response_format": {"type": "json_object"}, "max_tokens": 8192, "reasoning_effort": "medium", "stream": False}
+            {"role": "user", "content": prompt_user_json}], "tools": tools,
+            "response_format": {"type": "json_object"}, "max_tokens": 8192, "reasoning_effort": effort, "stream": False}
         def safe(detail):
             return str(detail).replace(self.key, "[REDACTED]")[:1000] if self.key else str(detail)[:1000]
         accepted_response = None
@@ -346,7 +447,12 @@ class CompanionPlanner:
                 on_usage=self.on_usage, log_prefix="companion_team_plan", repair_instruction=(
                     COMPACT_FORMAT + "Provide exactly one assignment per request_ids entry. "
                     "Put each companion's speech in its own reply."))
-            return {**result, "_catalogs": catalogs, "_assistant_message": accepted_response}
+            return {
+                **result,
+                "_catalogs": catalogs,
+                "_assistant_message": accepted_response,
+                "_prompt_user_message": prompt_user_json,
+            }
         except RuntimeError as exc:
             raise CompanionPlanningError(type(exc).__name__, safe(exc), http_status=getattr(exc, "http_status", None)) from None
 

@@ -277,8 +277,8 @@ class CompanionBridge:
                         or not isinstance(args.get("prefab"), str) or not re.fullmatch(r"[a-z0-9_]{1,60}", args["prefab"])
                         or type(args.get("total_count")) is not int or not 1 <= args["total_count"] <= 100):
                     raise BridgeError("Invalid counted item action arguments")
-                if op == "give_buddy" and args.get("target_buddy_id") not in {"self", "buddy1", "buddy2"}:
-                    raise BridgeError("give_buddy requires target_buddy_id in self, buddy1, buddy2")
+                if op == "give_buddy" and args.get("target_buddy_id") not in IDS:
+                    raise BridgeError("give_buddy requires target_buddy_id in self, buddy1..buddy4")
                 if capability == "storage":
                     guid(args["container_guid"])
                     if not any(r["guid"] == args["container_guid"] and r.get("contents_known") for r in snapshot.get("containers", [])):
@@ -426,12 +426,12 @@ class CompanionBridge:
             return {"queued": True}
 
 
-IDS = {"self", "buddy1", "buddy2"}
+IDS = {"self", "buddy1", "buddy2", "buddy3", "buddy4"}
 ASCII_LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
 
 
 class CompanionTeamBridge:
-    """One authenticated owner connection managing 1..2 independent companion slot bridges."""
+    """One authenticated owner connection managing self and up to 4 independent companion slot bridges."""
     def __init__(self, token, *, clock=time.monotonic):
         self.token, self.clock = token, clock
         self.lock = threading.RLock()

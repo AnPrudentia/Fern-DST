@@ -1,7 +1,7 @@
 ﻿param(
     [ValidateSet("", "buddy", "player", "pair")]
     [string]$Mode = "",
-    [ValidateSet("", "deepseek", "claude", "codex", "dsh")]
+    [ValidateSet("", "deepseek", "claude", "codex", "agy", "dsh")]
     [string]$Backend = "",
     [switch]$CheckOnly
 )
@@ -203,6 +203,7 @@ if (-not $Backend) {
     Write-Host "  [2] Claude Code CLI（--backend claude）"
     Write-Host "  [3] Codex CLI（--backend codex）"
     Write-Host "  [4] DSH CLI（--backend dsh，调用 dsh-tui）"
+    Write-Host "  [5] Antigravity CLI（--backend agy，调用 agy）"
     $bChoice = (Read-Host "请输入编号 [默认 1]").Trim()
     switch ($bChoice) {
         ""  { $Backend = "deepseek" }
@@ -210,6 +211,7 @@ if (-not $Backend) {
         "2" { $Backend = "claude" }
         "3" { $Backend = "codex" }
         "4" { $Backend = "dsh" }
+        "5" { $Backend = "agy" }
         default { throw "无效选项：$bChoice" }
     }
 }
@@ -217,7 +219,7 @@ if (-not $Backend) {
 if ($Backend -eq "deepseek") {
     Ensure-DeepSeekEnv
 } else {
-    $cliMap = @{ claude = "claude"; codex = "codex"; dsh = "dsh-tui" }
+    $cliMap = @{ claude = "claude"; codex = "codex"; agy = "agy"; dsh = "dsh-tui" }
     $cliExe = $cliMap[$Backend]
     if (-not (Get-Command $cliExe -ErrorAction SilentlyContinue)) {
         Write-Host "警告：未在 PATH 中检测到 $cliExe，请确认已安装该 CLI，否则启动后规划会失败。" -ForegroundColor Yellow

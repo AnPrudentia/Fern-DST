@@ -78,44 +78,78 @@ python .\python\tools\package_mods.py
 
 ### 条目 1：DST Buddy Agent
 
-**标题**：`DST Buddy Agent - AI 伙伴 / Local AI Wilson Companions`
+**标题**：`DST Buddy Agent - AI 伙伴 & 主角托管 / Local AI Companions & Self-Pilot`
 
 **简介（BBCode，可直接粘贴到 Steam Workshop Description）**：
 
 ```bbcode
-[h1]DST Buddy Agent（AI 伙伴模组）[/h1]
-在《饥荒联机版》世界里召唤最多 [b]2 名可命名的 AI 威尔逊伙伴[/b]，通过聊天指令或长期生存目标与你并肩生存！
+[h1]DST Buddy Agent（AI 伙伴 & 主角托管统一模组）[/h1]
+一款运行在你本机电脑上的《饥荒联机版》分层 AI 智能体模组：既可以一键[b]托管你的主角自己[/b]（[code]/buddy self[/code]、[code]@自己[/code]），也可以召唤最多 [b]4 名可命名的 AI 威尔逊伙伴[/b]（支持多角色联合规划与独立执行），陪你从第一晚一路玩到四季轮换！
 
-[h2]核心功能[/h2]
+[h2]核心亮点[/h2]
 [list]
-[*] [b]召唤与面板管理[/b]：右上角「伙伴」HUD 面板或输入 [code]/buddy summon 名字[/code] 即可召唤/召回伙伴，支持多伙伴分工与独立执行。
-[*] [b]聊天对话与异步规划[/b]：开启聊天监听后，直接在聊天框用 [code]@伙伴名 需求[/code] 或 [code]@all 需求[/code] 下达指令，伙伴边干活边异步重新规划。
-[*] [b]原版动作全覆盖[/b]：支持跟随、拾取/采集、砍树、挖矿、烧树制炭、寻物探索、制作与建造、箱子/冰箱/龙蝇箱批量存取、营火/火坑添燃料、烹饪锅做饭、设家驻留与自动进食回血。
-[*] [b]多后端支持 & 隐私安全[/b]：所有 AI 调用仅在你自己的电脑上运行（支持 DeepSeek API、Claude Code CLI、Codex CLI、DSH 或任意 MCP 客户端），游戏服务器不接触你的 API Key，联机时每位玩家只为自己的伙伴付费。
+[*] [b]主角托管 + 最多 4 名 AI 队友[/b]：输入 [code]/buddy self[/code] 托管自己，或通过右上角「伙伴」HUD 面板 / [code]/buddy summon 名字[/code] 召唤最多 4 名 AI 伙伴。用 [code]@自己[/code]、[code]@伙伴名[/code] 或 [code]@全体[/code] 随时下达指令，执行期间发新消息会自动在后台异步重规划。
+[*] [b]多智能体团队协作（DAG 接力 & 联手作战）[/b]：支持跨队友任务依赖与物资交接（例如 A 采草/挖金 → 自动跑向 B 递物 → B 制作道具）、共享探索地图与营地记忆，以及多人协同打怪护主。
+[*] [b]全流程生存与中后期营地运营[/b]：覆盖采集、砍树、挖矿、烧树制炭、寻物探索、自动多级中间配方制作与建造、箱子/冰箱/龙蝇箱批量存取、营火/吸热火堆添料、烹饪锅 10 道原版菜谱（肉丸、饺子、培根煎蛋、蜜汁火腿、火龙果派等）、移栽种植与施肥、晾肉架晾晒与收获、设家驻留及定时返程。
+[*] [b]四季生存与底层安全反射[/b]：支持完整四季温湿度应对（冬季造冬帽与暖石烘烤、夏季草帽/吸热火堆、春雨花伞烘干），并在 Lua 服务端内置[b]无延迟底层生存反射[/b]——入夜没光自动切火把/提灯或就地应急搓火把、近身敌对生物自动走位躲避、战斗自动穿甲换武器与低血撤退。
+[*] [b]多模型后端 & 隐私安全[/b]：所有 AI 推理与脚本仅在你自己的电脑上运行，支持 [b]DeepSeek API[/b]、[b]Antigravity CLI (agy)[/b]、[b]Claude Code CLI[/b]、[b]Codex CLI[/b] 或任意 MCP 客户端。游戏服务器绝不接触你的 API Key，联机时每位玩家只使用并承担自己的配额。
+[*] [b]可配置仿真约束（支持 Benchmark 评测）[/b]：模组设置内置严格局部视野半径（[code]10 / 15 / 20[/code]，零全图上帝视角作弊）与可选动作延迟模拟（[code]0~350 ms[/code]）。
 [/list]
 
-[h2]如何启用（本模组已自带离线安装脚本，无需另去 GitHub 下载）[/h2]
+[h2]一键安装与启用（工坊已自带离线脚本，无需另去 GitHub 下载）[/h2]
 [olist]
-[*] 订阅并启用本模组，进入世界后在聊天栏输入 [code]/buddy setup[/code]，即可在本地查看本模组在你电脑上的精确文件夹路径。
-[*] 打开该文件夹，双击 [code]1_install_agent.bat[/code]（macOS/Linux 运行 [code]./1_install_agent.sh[/code]）：自动安装本机 Python 虚拟环境（支持国内清华镜像），并可选择在桌面创建快捷方式。
-[*] 双击 [code]2_run_buddy.bat[/code]（或桌面快捷方式）选择后端启动，配对口令会自动复制到剪贴板。
-[*] 回到游戏按 [b]Y[/b] 打开聊天栏，直接 [b]Ctrl+V[/b] 粘贴 [code]/buddy pair <token>[/code] 回车，再输入 [code]/buddy summon 小威[/code] 即可召唤伙伴！
+[*] 订阅并启用本模组，进入世界后在聊天栏输入 [code]/buddy setup[/code]，本地会直接打印本模组在你电脑上的精确文件夹路径。
+[*] 打开该文件夹，双击 [code]1_install_agent.bat[/code]（macOS / Linux 运行 [code]./1_install_agent.sh[/code]）：自动将内置控制器安装到你的本机独立目录、创建 Python 虚拟环境（国内自动回退清华源），并可选在桌面生成快捷方式。
+[*] 双击 [code]2_run_buddy.bat[/code]（或桌面快捷方式）选择模型后端启动，启动器会[b]自动复制配对口令到剪贴板[/b]。
+[*] 回到游戏按 [b]Y[/b] 打开聊天栏，直接 [b]Ctrl+V[/b] 粘贴 [code]/buddy pair <token>[/code] 回车，再输入 [code]/buddy self[/code] 托管自己，或 [code]/buddy summon 小威[/code] 召唤伙伴即可开玩！
 [/olist]
-[i]安全与更新提示：/buddy setup 与 /buddy pair 均在本地客户端直接拦截，绝不发到公屏或服务器；Python 环境、API Key、记忆与配对信息全部保存在工坊目录之外，创意工坊更新不会覆盖。开源代码托管于 [url=https://github.com/wjc1207/DST-Hierarchical-Agent]GitHub[/url]。[/i]
+
+[h2]常用游戏内命令[/h2]
+[list]
+[*] [code]/buddy setup[/code]：查看本模组安装路径与引导
+[*] [code]/buddy pair <token>[/code] / [code]/buddy pair status[/code] / [code]/buddy unpair[/code]：本地配对管理（本地客户端直接拦截，绝不发到公屏或服务器）
+[*] [code]/buddy self[/code] / [code]/buddy self off[/code]：开启 / 关闭主角 AI 托管
+[*] [code]/buddy summon 名字[/code]：召唤可命名的 AI 威尔逊伙伴（最多 4 名）
+[*] 聊天框开启监听后直接发送：[code]@自己 砍10个木头[/code]、[code]@小威 去做科学机器[/code]、[code]@全体 准备过夜[/code]
+[/list]
+
+[h2]支持作者 / Support[/h2]
+本模组完全免费开源。如果 AI 队友给你带来了乐趣，欢迎请作者和 AI 队友吃顿肉丸、补贴一点大模型实机测试的 Token 费：
+[list]
+[*] 爱发电（国内）：[url=https://afdian.com/a/wjc1207]https://afdian.com/a/wjc1207[/url]
+[*] Buy Me a Coffee（海外）：[url=https://buymeacoffee.com/wjc1207]https://buymeacoffee.com/wjc1207[/url]
+[*] 开源仓库：[url=https://github.com/wjc1207/DST-Hierarchical-Agent]https://github.com/wjc1207/DST-Hierarchical-Agent[/url]
+[/list]
+[i]更新与数据安全提示：Python 环境、API Key、长期记忆与配对信息全部保存在工坊目录之外，创意工坊自动更新不会覆盖你的配置。[/i]
 
 [hr][/hr]
 
 [h1]DST Buddy Agent (English)[/h1]
-Summon up to [b]two named AI Wilson companions[/b] in Don't Starve Together that gather, chop, mine, burn trees for charcoal, craft, build, cook in Crock Pots, manage chests/iceboxes, refuel fires, and pursue long-term survival goals!
+A unified local AI agent mod for Don't Starve Together: pilot your own character ([code]/buddy self[/code], [code]@自己[/code]) and/or summon up to [b]four named AI Wilson companions[/b] with shared multi-agent planning, cross-actor task handoffs, and autonomous survival.
 
-[h2]Self-Contained Setup (Bundled Installer & Runner)[/h2]
+[h2]Highlights[/h2]
+[list]
+[*] [b]Self-Pilot + Up to 4 AI Companions[/b]: Control your own survivor or summon up to 4 named companions via the in-game HUD or [code]/buddy summon <name>[/code]. Give natural-language orders in chat with [code]@name[/code] or [code]@all[/code].
+[*] [b]Full Survival & Camp Ops[/b]: Gathering, chopping, mining, tree-burning for charcoal, multi-step crafting & building, chest/icebox storage, 10 Crock Pot recipes, transplanting & fertilizing, drying racks, seasonal thermal survival, and combat with auto-armor/kiting/retreat.
+[*] [b]Instant Lua Survival Reflexes[/b]: Zero-latency darkness protection (auto-equip light or emergency-craft a torch at night, auto-stow by day) and close-hostile evasion.
+[*] [b]Multi-Backend & Private[/b]: Runs locally with [b]DeepSeek API[/b], [b]Antigravity CLI (agy)[/b], [b]Claude Code CLI[/b], [b]Codex CLI[/b], or any MCP client. Includes configurable vision radius and simulated latency for fair benchmarking.
+[/list]
+
+[h2]Self-Contained Setup (No Separate GitHub Download Needed)[/h2]
 [olist]
-[*] Subscribe, enable the mod, enter a world, and type [code]/buddy setup[/code] in chat to print this mod's exact folder path on your computer.
-[*] Open that folder and run [code]1_install_agent.bat[/code] (macOS/Linux: [code]./1_install_agent.sh[/code]) to install the bundled local Python runner into your user folder (with an optional Desktop shortcut).
-[*] Run [code]2_run_buddy.bat[/code] (or your Desktop shortcut) and choose your backend (DeepSeek API, Claude Code CLI, Codex CLI, or DSH). Your [code]/buddy pair <token>[/code] command is copied to the clipboard automatically.
+[*] Subscribe, enable the mod, enter a world, and type [code]/buddy setup[/code] in chat to print the mod's local folder path.
+[*] Open that folder and run [code]1_install_agent.bat[/code] (macOS/Linux: [code]./1_install_agent.sh[/code]) to install the bundled Python runner into your user directory (with an optional Desktop shortcut).
+[*] Run [code]2_run_buddy.bat[/code] (or your Desktop shortcut) and pick a backend. Your [code]/buddy pair <token>[/code] command is copied to the clipboard automatically.
 [*] Press [b]Y[/b] in-game, paste and press Enter (intercepted locally—never sent to public chat or the server, and persists across Workshop updates).
 [/olist]
-Open-source repository: [url=https://github.com/wjc1207/DST-Hierarchical-Agent]https://github.com/wjc1207/DST-Hierarchical-Agent[/url]
+
+[h2]Support This Project[/h2]
+This mod is 100% free and open-source. If you enjoy playing with AI companions, consider supporting ongoing development and live LLM testing costs:
+[list]
+[*] Buy Me a Coffee: [url=https://buymeacoffee.com/wjc1207]https://buymeacoffee.com/wjc1207[/url]
+[*] Afdian (CN): [url=https://afdian.com/a/wjc1207]https://afdian.com/a/wjc1207[/url]
+[*] Open-source repository: [url=https://github.com/wjc1207/DST-Hierarchical-Agent]https://github.com/wjc1207/DST-Hierarchical-Agent[/url]
+[/list]
 ```
 
 ---
