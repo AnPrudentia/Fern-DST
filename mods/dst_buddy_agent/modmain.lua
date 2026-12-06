@@ -12,6 +12,7 @@ local NS="jev_ai_companion"
 Assets={
     Asset("ANIM","anim/skin_deepseek.zip"),
     Asset("ANIM","anim/skin_gemini.zip"),
+    Asset("ANIM","anim/skin_kimi.zip"),
 }
 local config={}
 local pairing_version=0
@@ -30,7 +31,7 @@ local function game_paused()
 end
 local function notice(text) if G.ChatHistory then G.ChatHistory:SendCommandResponse("[Companion] "..text) end end
 local function log(event,reason,details)
-    local row={event=event,reason=reason,version="0.12.0"}
+    local row={event=event,reason=reason,version="0.13.0"}
     for key,value in pairs(details or {}) do row[key]=value end
     print("[JEV_COMPANION]"..json.encode(row))
 end

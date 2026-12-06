@@ -1,6 +1,8 @@
 # DST Hierarchical Agent
 
-[中文版](README.md) · [Technical reference](docs/TECHNICAL.EN.md) · [Buy Me a Coffee](https://buymeacoffee.com/wjc1207) · [Afdian (爱发电)](https://afdian.com/a/wjc1207)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+
+[中文版](README.md) · [Technical reference](docs/TECHNICAL.EN.md) · [Buy Me a Coffee](https://buymeacoffee.com/wjc1207) · [Afdian (爱发电)](https://afdian.com/a/wjc1207) · [GPL-3.0 License](LICENSE)
 
 This repository contains two Don't Starve Together mods with a shared controller under `python/`.
 
@@ -63,3 +65,13 @@ This project is completely free and open-source. If the AI companions brought yo
 
 - 🌍 **[Buy Me a Coffee](https://buymeacoffee.com/wjc1207)**
 - 🇨🇳 **[Afdian (爱发电)](https://afdian.com/a/wjc1207)**
+
+## License & Asset Notice
+
+The source code, scripts, and documentation in this repository are licensed under the **[GNU General Public License v3.0 (GPL-3.0)](LICENSE)** (Copyright © 2026 wjc1207):
+
+- You may download, study, modify, and reuse the code to build derivative tools;
+- If you distribute modified versions or derivative tools incorporating code from this repository, you must preserve the original copyright/license notices and release the derivative work under a compatible **GPL-3.0** license;
+- For closed-source or commercial licensing inquiries, please contact the author separately.
+
+**Artwork & Third-Party Assets**: The GPL-3.0 license applies **only to source code and documentation**. Character illustrations, skin textures, compiled animation bundles, and promotional media under `assets/`, `skins/`, `mods/dst_buddy_agent/anim/`, and `promo-video/` are excluded and are not granted for commercial redistribution. *Don't Starve Together* and related game content/trademarks belong to Klei Entertainment; any referenced third-party characters or brand marks belong to their respective owners.

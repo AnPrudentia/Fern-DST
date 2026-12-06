@@ -1,6 +1,8 @@
 # DST Hierarchical Agent
 
-[English](README.EN.md) · [系统架构](docs/ARCHITECTURE.md) · [技术说明](docs/TECHNICAL.md) · [创意工坊指南](docs/WORKSHOP.md) · [爱发电赞助](https://afdian.com/a/wjc1207) · [Buy Me a Coffee](https://buymeacoffee.com/wjc1207)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+
+[English](README.EN.md) · [系统架构](docs/ARCHITECTURE.md) · [技术说明](docs/TECHNICAL.md) · [创意工坊指南](docs/WORKSHOP.md) · [爱发电赞助](https://afdian.com/a/wjc1207) · [Buy Me a Coffee](https://buymeacoffee.com/wjc1207) · [GPL-3.0 协议](LICENSE)
 
 本仓库主线提供一套统一的《饥荒联机版》服务端智能体模组 **`DST Buddy Agent`**（[mods/dst_buddy_agent](mods/dst_buddy_agent)）与 `python/` 下的三层分层架构（**规划层** `mcp_agent` → **协调层** `mcp_server` + `executor` → **执行层** Lua 原子动作）。
 
@@ -114,3 +116,13 @@ python .\python\tools\headless_sandbox.py --serve --port 8766
 
 - 🇨🇳 国内赞助：**[爱发电 (Afdian)](https://afdian.com/a/wjc1207)**
 - 🌍 海外赞助：**[Buy Me a Coffee](https://buymeacoffee.com/wjc1207)**
+
+## 开源协议与素材声明
+
+本项目源代码、脚本与文档采用 **[GNU General Public License v3.0 (GPL-3.0)](LICENSE)** 开源协议（Copyright © 2026 wjc1207）：
+
+- 允许自由下载、本地学习、修改、复用代码及开发衍生工具；
+- 对外分发修改版本或复用本仓库代码的衍生工具时，须保留原作者版权声明与许可声明，并以兼容的 **GPL-3.0** 协议开源分发；
+- 如需闭源集成或商业单独授权，请联系作者另行洽谈。
+
+**美术素材与第三方权利说明**：上述开源协议**仅适用于本仓库的源代码与文档**，不涵盖 `assets/`、`skins/`、`mods/dst_buddy_agent/anim/`、`promo-video/` 中的角色立绘、皮肤贴图及视频素材，亦不授予任何第三方品牌或商标授权。《饥荒联机版》（Don't Starve Together）及其相关游戏资源与商标归 Klei Entertainment 所有；相关同人/参考角色形象及品牌标识归各自权利方所有。

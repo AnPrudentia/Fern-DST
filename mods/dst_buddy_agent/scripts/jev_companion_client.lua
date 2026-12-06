@@ -372,7 +372,7 @@ function M.new_team(env)
     function self:skin(raw)
         local text=type(raw)=="string" and raw:match("^%s*(.-)%s*$") or ""
         if text=="" then
-            notice("用法：/buddy skin [self|伙伴名] <deepseek|gemini|off>")
+            notice("用法：/buddy skin [self|伙伴名] <deepseek|gemini|kimi|off>")
             return
         end
         local first,second=text:match("^(%S+)%s+(%S+)$")
@@ -588,7 +588,7 @@ function M.new_team(env)
         end)
         elseif name=="ai" then self:set_listening(body:lower()~="off")
         elseif name=="skin" then self:skin(body)
-        else notice("用法：/buddy setup | pair <token> [8766] | unpair | self [on|off] | summon 名字 | skin [对象] <deepseek|gemini|off> | list | do [@名字] 需求 | auto [长期目标|off] | stop [@名字] | follow | stay | release | ai [off]") end
+        else notice("用法：/buddy setup | pair <token> [8766] | unpair | self [on|off] | summon 名字 | skin [对象] <deepseek|gemini|kimi|off> | list | do [@名字] 需求 | auto [长期目标|off] | stop [@名字] | follow | stay | release | ai [off]") end
     end
     function self:accepts_chat(text)
         if not self.listening then return false end

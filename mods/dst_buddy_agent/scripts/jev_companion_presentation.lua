@@ -3,6 +3,7 @@ local M={}
 M.SKINS={
     deepseek="skin_deepseek",
     gemini="skin_gemini",
+    kimi="skin_kimi",
 }
 local BODY_SYMBOLS={
     "headbase","headbase_hat","hair","hair_hat","hairpigtails","tail","face","cheeks",
@@ -28,6 +29,9 @@ function M.resolve_skin(raw)
     if key=="gemini" or key=="skin_gemini" or key=="双子" or key=="吉米尼" then
         return "gemini"
     end
+    if key=="kimi" or key=="skin_kimi" or key=="月之暗面" or key=="小k" or key=="基米" then
+        return "kimi"
+    end
     return nil
 end
 
@@ -40,6 +44,9 @@ function M.infer_skin(name)
     end
     if low:find("gemini",1,true) or name:find("双子",1,true) or name:find("吉米尼",1,true) then
         return "gemini"
+    end
+    if low:find("kimi",1,true) or low:find("小k",1,true) or name:find("月之暗面",1,true) or name:find("基米",1,true) then
+        return "kimi"
     end
     return ""
 end
