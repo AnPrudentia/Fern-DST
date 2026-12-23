@@ -1,25 +1,27 @@
-# DST Hierarchical Agent
+# DST Hierarchical Agent (Fern-DST fork)
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
-[English](README.EN.md) · [系统架构](docs/ARCHITECTURE.md) · [技术说明](docs/TECHNICAL.md) · [创意工坊指南](docs/WORKSHOP.md) · [爱发电赞助](https://afdian.com/a/wjc1207) · [Buy Me a Coffee](https://buymeacoffee.com/wjc1207) · [GPL-3.0 协议](LICENSE)
+[Original Chinese README](README.zh-CN.md) · [Architecture (English)](docs/ARCHITECTURE.EN.md) · [Technical reference (Chinese)](docs/TECHNICAL.md) · [Workshop guide (Chinese)](docs/WORKSHOP.md) · [Afdian](https://afdian.com/a/wjc1207) · [Buy Me a Coffee](https://buymeacoffee.com/wjc1207) · [GPL-3.0 License](LICENSE)
 
-本仓库主线提供一套统一的《饥荒联机版》服务端智能体模组 **`DST Buddy Agent`**（[mods/dst_buddy_agent](mods/dst_buddy_agent)）与 `python/` 下的三层分层架构（**规划层** `mcp_agent` → **协调层** `mcp_server` + `executor` → **执行层** Lua 原子动作）。
+> English translation of the current upstream-derived README. The [older English README](README.EN.legacy.md) is retained for historical reference, as it describes the pre-unification architecture. Implementation claims and test results below are the original project's reports, not newly verified results. Commands, identifiers, configuration values, and Chinese chat aliases are preserved.
 
-| 模组 | 形态与定位 | 安装说明 |
+The main branch provides one unified Don't Starve Together server-side agent mod, **`DST Buddy Agent`** ([mods/dst_buddy_agent](mods/dst_buddy_agent)), and a three-layer hierarchical architecture under `python/`: **Planning** (`mcp_agent`) → **Coordination** (`mcp_server` + `executor`) → **Execution** (atomic Lua actions).
+
+| Mod | Form and role | Installation |
 | --- | --- | --- |
-| **DST Buddy Agent** | **统一服务端智能体 Mod（主线唯一推荐，v0.9.0+）** · 单个 Mod 同时支持 **AI 托管主角自己（`/buddy self`、`@自己`）** 与 **召唤 1~2 名可命名 AI 伙伴（`buddy1`/`buddy2`）**；支持局部视野 `scan_radius` 与可选模拟延迟 `action_delay_ms` 供 Benchmark 使用（见[系统架构](docs/ARCHITECTURE.md#架构决策统一服务端智能体核心self--buddy1--buddy2与可配置仿真约束)） | [快速开始](#快速开始统一服务端) |
-| **历史纯客户端归档** | 已彻底解耦迁至 [`archive/`](archive/README.md)（原纯客户端 Mod `dst_player_agent` 及重命名后的 `player_server.py`/`player_agent.py`/`player_bridge.py`/`player_planner.py`/`player_probe.py` 与独立测试套件） | [历史归档说明](#历史归档archive) |
+| **DST Buddy Agent** | **Unified server-side agent mod (only recommended mainline mod, v0.9.0+)**. One mod supports AI control of the player's own character (`/buddy self`, `@自己`) and summoning one or two nameable AI companions (`buddy1`/`buddy2`). Supports local vision (`scan_radius`) and optional simulated latency (`action_delay_ms`) for benchmarks. See [architecture](docs/ARCHITECTURE.EN.md#architecture-decision-unified-server-side-agent-core-and-configurable-simulation-constraints). | [Quick start](#quick-start-unified-server-side) |
+| **Historical client-only archive** | Fully decoupled and moved to [`archive/`](archive/README.md): the original client-only mod `dst_player_agent`, renamed `player_server.py`/`player_agent.py`/`player_bridge.py`/`player_planner.py`/`player_probe.py`, and independent test suite. | [Historical archive](#historical-archive-archive) |
 
-《饥荒联机版》分层智能体实验项目。**规划层**（DeepSeek / 外部 Agent）维护有优先级的多目标看板；**协调层**（MCP 服务 + 5Hz 确定性协调器）调度多角色任务、前置依赖、探索记忆与安全监控，并在异常时唤醒重规划；**执行层**（Lua 服务端模组）在 Klei 原生动作层执行 28 个原子动作并验证效果。
+An experimental hierarchical agent for Don't Starve Together. The **planning layer** (DeepSeek / external agent) maintains a prioritized multi-goal board. The **coordination layer** (MCP service + 5 Hz deterministic coordinator) schedules multi-character tasks, prerequisites, exploration memory and safety monitoring, waking the planner when exceptions require replanning. The **execution layer** (server-side Lua mod) executes 28 atomic actions at Klei's native action layer and verifies their effects.
 
-已完成的阶段：[活过第一晚](https://bilibili.com/video/BV1aehE6DEji) · [制作科学机器](https://www.bilibili.com/video/BV1mFaV6aEQ2) · [制作科学机器v2](https://www.bilibili.com/video/BV1pRnR62Ex3) · 伙伴模式实机演示：[和两个 AI 队友在饥荒里过一天](https://www.bilibili.com/video/BV187Wb6oEUU)
+Completed milestones reported upstream: [survive the first night](https://bilibili.com/video/BV1aehE6DEji) · [make a Science Machine](https://www.bilibili.com/video/BV1mFaV6aEQ2) · [make a Science Machine v2](https://www.bilibili.com/video/BV1pRnR62Ex3) · companion-mode gameplay: [spend a day in DST with two AI teammates](https://www.bilibili.com/video/BV187Wb6oEUU).
 
-## 快速开始（统一服务端）
+## Quick start (unified server-side)
 
-1. 将仓库中的 `mods/dst_buddy_agent` 复制到《饥荒联机版》的 `mods` 目录，在游戏的“模组”菜单启用 **DST Buddy Agent**（如从 Steam 创意工坊订阅，直接打开对应目录运行 `1_install_agent.bat/.sh` 即可，无需克隆仓库）。
-2. 将 `.env.example` 复制为 `.env`，填写 `DEEPSEEK_API_KEY`。不要分享或提交 `.env`。
-3. 需要 Python 3.11+。在项目目录运行（也可以在自己的虚拟环境中安装）：
+1. Copy `mods/dst_buddy_agent` to Don't Starve Together's `mods` directory and enable **DST Buddy Agent** in the game's Mods menu. If subscribed through Steam Workshop, open its directory and run `1_install_agent.bat/.sh`; cloning is unnecessary.
+2. Copy `.env.example` to `.env` and fill in `DEEPSEEK_API_KEY`. Do not share or commit `.env`.
+3. Python 3.11+ is required. Run in the project directory (you can also install in your own virtual environment):
 
 ```powershell
 python -m pip install -r python/requirements-mcp.txt
@@ -27,102 +29,105 @@ $dstMods = "C:\Program Files (x86)\Steam\steamapps\common\Don't Starve Together\
 python .\python\mcp_server\companion_server.py --configure-only --write-mod-config (Join-Path $dstMods "dst_buddy_agent\scripts\jev_companion_config.lua")
 ```
 
-4. 在项目文件夹中打开 PowerShell 启动控制循环（同时控制 `/buddy self` 主角托管与 `/buddy summon` 伙伴；或直接打印 `/buddy pair` 口令在游戏聊天框粘贴配对）：
+4. Open PowerShell in the project directory and launch the control loop (it supports both `/buddy self` player control and `/buddy summon` companions; alternatively print the `/buddy pair` code and paste it into in-game chat to pair):
 
 ```powershell
 python.exe .\python\mcp_agent\companion_agent.py --execute
 ```
 
-按 `Ctrl+C` 停止。也可以直接双击根目录 `setup_and_run.bat`（macOS / Linux 运行 `./setup_and_run.sh`）一键配置依赖并启动。
+Press `Ctrl+C` to stop. You can also double-click the root `setup_and_run.bat` (on macOS/Linux run `./setup_and_run.sh`) for one-click dependency setup and startup.
 
-[MCP服务器](docs/MCP.md)提供纯游戏 I/O 接口，上层可接自研 DeepSeek Harness，也可通过 `--backend claude|codex|dsh|dsh-http` 事件驱动回调外部 Agent CLI，或在 DSH / Codex 桌面端中直接作为 MCP 服务挂载。详见[Agent 记忆、上下文压缩与外部 Agent 回调](docs/AGENT_MEMORY_AND_BACKENDS.md)。
+The [MCP server](docs/MCP.md) (Chinese) provides pure game I/O. The layer above can connect a custom DeepSeek Harness, use `--backend claude|codex|dsh|dsh-http` for event-driven callbacks to an external agent CLI, or mount the MCP service directly in the DSH / Codex desktop client. See [agent memory, context compression and external backend callbacks](docs/AGENT_MEMORY_AND_BACKENDS.md) (Chinese).
 
-[角色操控 HUD 与聊天](docs/DIALOGUE.md)：在游戏右侧切换指令／自主、编辑长期目标或暂停接管。开启聊天监听后，用 `@自己 需求` 在游戏聊天框派活，执行中发新消息会在后台异步规划并平滑更新；显式发送 `停止/暂停/取消` 或点击暂停立即接管。
+[Character control HUD and chat](docs/DIALOGUE.md) (Chinese): use the right side of the game to switch command/autonomous mode, edit long-term goals, or pause control. Once chat listening is enabled, send `@自己 需求` (where `自己` means self and `需求` means request). New messages during execution are planned asynchronously in the background and applied smoothly. Explicitly sending `停止/暂停/取消` (stop/pause/cancel) or clicking pause immediately returns control.
 
-[服务端伙伴与主角托管](docs/COMPANION.md)：统一支持**主角托管（`/buddy self`、`@自己`）**与[两个命名伙伴联合规划](docs/COMPANION_TEAM.md)，`/buddy summon 名字` 自行生成并绑定威尔逊，无需其他模组；用 `@自己` / `@名字` / `@全体` 指定指令，各角色独立执行；支持跟随（伙伴）、拾取／采集、装备／卸下、砍树、挖矿、制作建造、箱子／冰箱／龙蝇箱批量存取、添燃料（火堆与吸热火堆及硝石）、设家驻留、烹饪锅多菜谱料理（肉丸、蔬菜杂烩、饺子、培根煎蛋、肉汤、蜜汁火腿、蜜汁卤肉、太妃糖、什锦干果、火龙果派）、烧树制炭、基础战斗与护主（自动换装护甲与武器、低血撤退）、医疗包扎恢复（`heal` / `health_ratio`）以及完整四季换季生存与自主救急（`thermal_comfort` 自动制作并穿戴冬帽/草帽/花伞等、制作与烤冷暖石 `heatrock`、自建营火或吸热火堆防寒避暑、春雨避雨烘干，并在冻伤/过热/淋湿时主动触发救急重规划）。并在 Mod 设置提供局部视野 `scan_radius`（10/15/20）与可选延迟 `action_delay_ms`（0~350ms）用于模拟客户端约束。模型费用由使用伙伴的各客户端承担。见[动作实测说明](docs/COMPANION_ACTIONS.md)。
+[Server-side companions and player control](docs/COMPANION.EN.md) support both **player control (`/buddy self`, `@自己`)** and [joint planning for two named companions](docs/COMPANION_TEAM.md) (Chinese). `/buddy summon 名字` (replace `名字` with a name) creates and binds a Wilson without another mod. Address `@自己`, `@名字` or `@全体` (self/name/everyone); each character executes independently.
 
-[共用规划与任务层](docs/SHARED_PLANNING.md)：客户端与伙伴共用模型请求、上下文和完成规则、优先级看板与任务调度，分别适配状态和动作。
+Supported actions include following (companions), picking up/gathering, equipping/unequipping, chopping, mining, crafting/building, bulk storage and retrieval from chests/iceboxes/dragonfly chests, adding fuel (campfires/endothermic fires and nitre), setting and returning home, multiple crock pot dishes (meatballs, ratatouille, pierogi, bacon and eggs, meaty stew, honey ham, honey nuggets, taffy, trail mix and dragonpie), burning trees for charcoal, basic combat and protection (automatic armor/weapon changes, retreat at low health), healing (`heal` / `health_ratio`), full four-season survival and autonomous emergency response (`thermal_comfort`: automatically craft and wear winter hats/straw hats/pretty parasols, make and heat/cool thermal stones `heatrock`, build campfires or endothermic fires, shelter from spring rain and dry out, and trigger emergency replanning when freezing, overheating or soaked). Mod settings provide local vision `scan_radius` (10/15/20) and optional `action_delay_ms` (0–350 ms) to simulate client constraints. Model costs are paid by each client using companions. See [action testing notes](docs/COMPANION_ACTIONS.md) (Chinese).
 
-[建筑记忆、前往建筑与设置／返回家](docs/PLACES.md)由优先级看板调度。
+[Shared planning and task layer](docs/SHARED_PLANNING.md) (Chinese): clients and companions share model requests, context and completion rules, the priority board and task scheduling, with separately adapted state and actions.
 
-[看图选址与前往坐标](docs/MAP_SELECTION.md)：DeepSeek 按需查看带世界坐标的已观察地图，
-选择营地候选点；`move_to` 负责安全前往，到场建建筑后再设置家。
+[Building memory, visiting buildings, setting/returning home](docs/PLACES.md) (Chinese) are scheduled through the priority board.
 
-[营火／石头火堆添燃料](docs/REFUELING.md)：DS 指定建筑、常用燃料和份数，逐份原生执行并验证；支持熄灭火堆重新点火。
+[Map-based site selection and coordinate navigation](docs/MAP_SELECTION.md) (Chinese): DeepSeek inspects the observed map with world coordinates as needed and selects candidate camp sites; `move_to` navigates safely, then buildings are constructed and home is set after arrival.
 
-[营地建筑位置约束](docs/PLACEMENT.md)：建筑任务绑定已有建筑锚点和半径，先到位再建造，范围外同类建筑不能满足任务。
+[Refueling campfires and fire pits](docs/REFUELING.md) (Chinese): DeepSeek specifies the building, common fuel and quantity; native actions execute and verify each fuel item, including reigniting extinguished fires.
 
-[任务时间与驻留](docs/TASK_TIME.md)：普通任务可设置开始时间；驻留任务可以到点回家，持续停留指定游戏时长或直到天黑／天亮，并在范围内完成兼容工作。饥饿目标可选 `duration`，在指定游戏时长内持续监测并补食；[添燃料](docs/REFUELING.md)也支持比例目标和持续维护，客户端明确显示保守估算区间。
+[Camp building placement constraints](docs/PLACEMENT.md) (Chinese): construction tasks bind to an existing building anchor and radius, travel there before building, and cannot be satisfied by the same building type outside that range.
 
-[性能说明与 FPS 日志](docs/PERFORMANCE.md)：默认每 5 秒记录客户端帧率估计，不再自动打印完整状态。
+[Task timing and residence](docs/TASK_TIME.md) (Chinese): ordinary tasks may specify a start time. Residence tasks return home on schedule, remain for a specified game duration or until dusk/dawn, and can perform compatible work in range. Hunger goals may use `duration` to monitor and eat during a specified game interval. [Refueling](docs/REFUELING.md) supports percentage targets and ongoing maintenance, with the client showing conservative estimate ranges.
 
-[温度安全与火势控制](docs/THERMAL.md)：记录体温与火势，按需暂停添料，体温过高时沿安全照明路线避让。
+[Performance and FPS logging](docs/PERFORMANCE.md) (Chinese): by default, record client FPS estimates every five seconds instead of automatically printing the entire state.
 
-## 打包与创意工坊
+[Thermal safety and fire control](docs/THERMAL.md) (Chinese): record body temperature and fire intensity, pause fueling as needed, and move away along safely lit routes when body temperature gets too high.
 
-在仓库根目录运行 `python python/tools/package_mods.py`，同时生成以下分发产物：
-- **Steam Mod Uploader 上传目录（自包含离线安装包）**：`dist/workshop/dst_buddy_agent/`（内含 Lua 模组、`preview.jpg`、空白无令牌配置、一键安装与运行脚本 `1_install_agent.bat/.sh` + `2_run_buddy.bat/.sh` 及离线 `runner/` 源码，工坊用户无需另去 GitHub 下载，游戏内输入 `/buddy setup` 即可查看精确目录）
-- **GitHub Releases 一键运行包**：`dist/dst_agent_runner.zip`（含 `setup_and_run.bat`、`setup_and_run.sh`、`scripts/launcher.ps1` 与本机 Python 控制器）
-- **离线模组压缩包**：`dist/dst_buddy_agent.zip`
+## Packaging and Steam Workshop
 
-GitHub 用户也可直接在 Windows PowerShell 运行一行命令或双击仓库根目录的 `setup_and_run.bat`（macOS / Linux 运行 `./setup_and_run.sh`）：
+Run `python python/tools/package_mods.py` from the repository root to generate the following distributions:
+
+- **Steam Mod Uploader directory (self-contained offline installation package):** `dist/workshop/dst_buddy_agent/`. Includes the Lua mod, `preview.jpg`, blank token-free configuration, one-click installers and runners `1_install_agent.bat/.sh` + `2_run_buddy.bat/.sh`, and offline `runner/` source. Workshop users need not download GitHub separately; use `/buddy setup` in-game to see the exact directory.
+- **GitHub Releases one-click package:** `dist/dst_agent_runner.zip` (includes `setup_and_run.bat`, `setup_and_run.sh`, `scripts/launcher.ps1` and the local Python controller).
+- **Offline mod ZIP:** `dist/dst_buddy_agent.zip`.
+
+GitHub users can also run the upstream one-line command in Windows PowerShell or double-click `setup_and_run.bat` (macOS/Linux: `./setup_and_run.sh`). Inspect remote scripts before executing them.
 
 ```powershell
 irm https://raw.githubusercontent.com/wjc1207/DST-Hierarchical-Agent/main/install.ps1 | iex
 ```
 
-完整发布步骤与商店页双语文案见 [docs/WORKSHOP.md](docs/WORKSHOP.md)。
+See [docs/WORKSHOP.md](docs/WORKSHOP.md) (Chinese) for full publication steps and bilingual store-page copy.
 
-从旧名称升级时，将旧游戏模组目录里的 `scripts/jev_bridge_config.lua`（玩家操控）或 `scripts/jev_companion_config.lua`（伙伴）复制到对应新目录的 `scripts/` 下，保留原令牌；或直接在游戏内使用新的 `/agent pair` / `/buddy pair` 命令配对。进入存档前，在模组菜单停用旧模组并启用新模组。
+When upgrading from an old name, copy `scripts/jev_bridge_config.lua` (player control) or `scripts/jev_companion_config.lua` (companion) from the old installed mod directory to the corresponding new `scripts/` directory, retaining the old token. Alternatively use the new `/agent pair` or `/buddy pair` command in-game. Disable the old mod and enable the new one before entering a save.
 
-## 测试与文档
+## Tests and documentation
 
-无需启动游戏即可运行离线回归测试：
+Offline regression tests without opening the game:
 
 ```powershell
 python.exe .\python\run_tests.py
 ```
 
-### 无头真引擎 E2E 沙箱（Klei `nullrenderer`）
+### Headless real-engine E2E sandbox (Klei `nullrenderer`)
 
-无需打开饥荒图形界面，直接调用本机 Steam 安装的 `dontstarve_dedicated_server_nullrenderer_x64.exe` 在真实 Klei C++/Lua 引擎里跑自动化实机回归（完全隔离在 `logs/headless_sandbox/`，不触碰真实存档和 Steam `mods/` 目录）：
+Without opening DST's graphical interface, directly use the local Steam installation of `dontstarve_dedicated_server_nullrenderer_x64.exe` to run automated live regression tests in Klei's actual C++/Lua engine. It is entirely isolated in `logs/headless_sandbox/` and does not touch real saves or Steam's `mods/` directory.
 
 ```powershell
-# 运行 13 场景严格单场景隔离的全自动真引擎 E2E 回归（配对、采砍挖、烧桦树制炭、批量存取+交付、添料+煮肉丸、设家+驻留、自动穿甲持矛清蜘蛛、饺子+蜜汁火腿双菜连煮、主角托管+@自己战斗与延迟模拟、冬帽+药膏回血取暖、夏装打伞+硝石吸热火坑降温、冬季造冬帽与暖石烘烤、夏造草帽自建吸热火+春雨造花伞烘干）
+# Run 13 isolated real-engine E2E scenarios: pairing; gathering/chopping/mining; birchnut charcoal; bulk storage/delivery; fueling and meatballs; home/residence; armor/spear spider combat; pierogi and honey ham; self-control/@自己 combat with latency; winter hat/salve/warming; summer umbrella/nitre endothermic cooling; winter hat and heated stone crafting; summer straw hat/endothermic fire and spring parasol/drying.
 python .\python\tools\headless_sandbox.py --suite
 
-# 仅跑单个场景（带详细动作回执）
+# Run one scenario only (with detailed action receipts)
 python .\python\tools\headless_sandbox.py --suite --only ignite_tree_charcoal --verbose
 
-# 启动无头常驻测试服（127.0.0.1:8766），可在另一终端直接接 companion_agent.py --execute 联调大模型
+# Start a persistent headless test server (127.0.0.1:8766); in another terminal connect companion_agent.py --execute for LLM integration testing.
 python .\python\tools\headless_sandbox.py --serve --port 8766
 ```
 
-## 历史归档（`archive/`）
+## Historical archive (`archive/`)
 
-原纯客户端基准模组 `dst_player_agent` 及单人客户端专属 Python 模块已重命名并冻结归档至 [`archive/`](archive/README.md)，与主线 `python/` 之间完全零双向依赖（不再随主线 `package_mods.py` 打包）：
-- `archive/mods/dst_player_agent`：纯客户端 Lua 模组
-- `archive/python/mcp_server/player_bridge.py`、`player_server.py`、`player_task_service.py`：纯客户端桥接与 MCP 服务（原 `game_bridge.py` / `mcp_server.py`）
-- `archive/python/mcp_agent/player_agent.py`、`player_planner.py`、`player_probe.py`、`map_view.py`、`model_state.py`：原单人控制器、规划器与探活脚本（原 `mcp_agent.py` / `daily_planner.py` / `mcp_probe.py`）
-- `archive/python/tools/client_e2e_sandbox.py`：原 800×450 静音小窗真客户端 6 场景 E2E 沙箱；可通过 `python archive/python/run_tests.py` 独立运行归档回归测试
+The original client-only baseline mod `dst_player_agent` and single-player-client Python modules have been renamed and frozen in [`archive/`](archive/README.md), with no imports in either direction between the archive and mainline `python/`. They are no longer included in mainline `package_mods.py`.
 
-状态格式、动作规则、候选裁剪、探索导航与规划机制见[技术说明](docs/TECHNICAL.md)。生存与探索策略可以在 [DSTKnowledge.txt](data/DSTKnowledge.txt) 中编辑；配方材料、科技和可制作性以 `query_recipes` 实时查询为准，不在知识文件中维护重复配方表。
+- `archive/mods/dst_player_agent`: client-only Lua mod.
+- `archive/python/mcp_server/player_bridge.py`, `player_server.py`, `player_task_service.py`: client-only bridge and MCP service (formerly `game_bridge.py` / `mcp_server.py`).
+- `archive/python/mcp_agent/player_agent.py`, `player_planner.py`, `player_probe.py`, `map_view.py`, `model_state.py`: previous single-player controller, planner, and probe scripts (formerly `mcp_agent.py` / `daily_planner.py` / `mcp_probe.py`).
+- `archive/python/tools/client_e2e_sandbox.py`: original six-scenario live-client E2E sandbox, using a silent 800×450 window. Run `python archive/python/run_tests.py` for independent archive regressions.
 
-灵感来自 [TerraBlind](https://github.com/Reisenbug/TerraBlind)。
+See the [technical reference](docs/TECHNICAL.md) (Chinese) for state formats, action rules, candidate pruning, exploration navigation and planning. Survival and exploration strategies can be edited in [DSTKnowledge.txt](data/DSTKnowledge.txt); ingredients, technology and craftability are queried live through `query_recipes`, so the knowledge file does not duplicate recipe tables.
 
-## 支持项目 / Sponsor
+Inspired by [TerraBlind](https://github.com/Reisenbug/TerraBlind).
 
-本项目完全免费开源。如果 AI 队友给你带来了乐趣，或者对你的研究/开发有所帮助，欢迎请作者和 AI 队友吃顿肉丸、补贴一点大模型实机测试的 API Token 费：
+## Support the project
 
-- 🇨🇳 国内赞助：**[爱发电 (Afdian)](https://afdian.com/a/wjc1207)**
-- 🌍 海外赞助：**[Buy Me a Coffee](https://buymeacoffee.com/wjc1207)**
+The project is free and open source. If AI teammates have brought you joy or helped your research/development, consider treating the author and their AI teammates to some meatballs or supporting live LLM testing API costs:
 
-## 开源协议与素材声明
+- 🇨🇳 China: **[Afdian](https://afdian.com/a/wjc1207)**
+- 🌍 International: **[Buy Me a Coffee](https://buymeacoffee.com/wjc1207)**
 
-本项目源代码、脚本与文档采用 **[GNU General Public License v3.0 (GPL-3.0)](LICENSE)** 开源协议（Copyright © 2026 wjc1207）：
+## License and asset notice
 
-- 允许自由下载、本地学习、修改、复用代码及开发衍生工具；
-- 对外分发修改版本或复用本仓库代码的衍生工具时，须保留原作者版权声明与许可声明，并以兼容的 **GPL-3.0** 协议开源分发；
-- 如需闭源集成或商业单独授权，请联系作者另行洽谈。
+Source code, scripts, and documentation use the **[GNU General Public License v3.0 (GPL-3.0)](LICENSE)** (Copyright © 2026 wjc1207):
 
-**美术素材与第三方权利说明**：上述开源协议**仅适用于本仓库的源代码与文档**，不涵盖 `assets/`、`skins/`、`mods/dst_buddy_agent/anim/`、`promo-video/` 中的角色立绘、皮肤贴图及视频素材，亦不授予任何第三方品牌或商标授权。《饥荒联机版》（Don't Starve Together）及其相关游戏资源与商标归 Klei Entertainment 所有；相关同人/参考角色形象及品牌标识归各自权利方所有。
+- Download, local study, modification, code reuse, and development of derivative tools are permitted.
+- When distributing modified versions or derivative tools incorporating repository code, preserve the original copyright and license notices and distribute under a compatible **GPL-3.0** license.
+- For closed-source integration or separate commercial authorization, contact the author.
+
+**Artwork and third-party rights:** the open-source license applies **only to this repository's source code and documentation**. It excludes character illustrations, skin textures, and video content in `assets/`, `skins/`, `mods/dst_buddy_agent/anim/`, and `promo-video/`, and grants no third-party brand or trademark rights. Don't Starve Together and its associated game resources and trademarks belong to Klei Entertainment. Referenced fan art/characters and brand marks belong to their respective rights holders.
